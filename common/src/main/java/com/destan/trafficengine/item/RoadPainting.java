@@ -35,6 +35,8 @@ public final class RoadPainting {
     public static final String AREA_STYLE = "road_area_style", AREA_SHAPE = "road_area_shape";
     private static final String START = "road_paint_start", DIMENSION = "road_paint_dimension";
     public static final String PATH = "road_path_shape";
+    public static final String CURVE_SPACING = "curve_spacing";
+    public static final String YELLOW_CENTER = "yellow_center";
     private static final String PATH_POINTS = "road_path_points";
     private static final String PATH_VERSION = "road_path_selection_version";
     private static final String CORNERS = "road_area_corners";
@@ -47,6 +49,11 @@ public final class RoadPainting {
         return tag != null && tag.contains(STYLE) ? Math.max(-1, Math.min(3, tag.getInt(STYLE))) : -1;
     }
     public static void clearSelection(CompoundTag tag) { tag.remove(START); tag.remove(DIMENSION); tag.remove(CORNERS); tag.remove(PATH_POINTS); tag.remove(PATH_VERSION); }
+    static boolean hasPathSelection(CompoundTag tag, Level level) {
+        return tag.getInt(PATH_VERSION) == 2 && level.dimension().location().toString().equals(tag.getString(DIMENSION))
+                && tag.getLongArray(PATH_POINTS).length > 0;
+    }
+
     public static int areaStyle(ItemStack brush) {
         return ItemData.get(brush)==null?0:Math.max(0,Math.min(3,ItemData.get(brush).getInt(AREA_STYLE)));
     }
@@ -79,7 +86,7 @@ public final class RoadPainting {
                     && (player.isCreative() || BrushItem.getPaint(brush) > 0)
                     && level.isLoaded(pos) && level.mayInteract(player, pos)
                     && player.mayUseItemAt(pos, Direction.UP, brush)) {
-                Change change = prepare(level, pos, brush, player.getDirection(), null);
+                Change change = prepare(level, pos, brush, player.getDirection(), null, BrushItem.getColor(brush));
                 if (change != null) apply(level, change);
             }
             return InteractionResult.SUCCESS;
@@ -135,7 +142,10 @@ public final class RoadPainting {
                 long[] packed = java.util.Arrays.copyOf(selected,pathPoints.size()); packed[selected.length] = clicked.asLong();
                 tag.putLongArray(PATH_POINTS,packed); tag.putString(DIMENSION,dimension); tag.putInt(PATH_VERSION,2);
                 ItemData.set(brush,tag); player.getInventory().setChanged();
-                player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush.path_point",pathPoints.size(),needed),true);
+                String prompt = "item.trafficengine.paint_brush.";
+                player.displayClientMessage(path == RoadCurveGeometry.CURVE
+                        ? Component.translatable(prompt + (pathPoints.size() == 1 ? "curve_next_middle" : "curve_next_end"))
+                        : Component.translatable(prompt + "path_point", pathPoints.size(), needed), true);
                 return InteractionResult.SUCCESS;
             }
             var firstPoint = pathPoints.get(0); start = new BlockPos(firstPoint.x(),firstPoint.y(),firstPoint.z());
@@ -150,6 +160,7 @@ public final class RoadPainting {
             start = BlockPos.of(tag.getLong(START));
         }
         int width = RoadPaintPlan.normalizeWidth(tag.getInt(WIDTH));
+        int spacing = RoadPaintPlan.normalizeCurveSpacing(tag.getInt(CURVE_SPACING));
         var first=new RoadPaintPlan.Cell(start.getX(),start.getY(),start.getZ());
         var last=new RoadPaintPlan.Cell(clicked.getX(),clicked.getY(),clicked.getZ());
         List<RoadPaintPlan.Cell> route = batch && path==0 ? RoadPaintPlan.between(first,last,width) : List.of(last);
@@ -162,14 +173,27 @@ public final class RoadPainting {
         var areaPlan=area?RoadAreaGeometry.between(corners,areaShape(brush),areaStyle(brush)):null;
         if(area && areaPlan.isEmpty())return fail(player,"area_invalid");
         var roadEdges=path>0?edgeSurface(level,start):null;
-        var alignedPath=path>0?RoadCurveGeometry.prepare(pathPoints,path,roadEdges):null;
-        var geometry=area?areaPlan.geometry():path>0?RoadCurveGeometry.between(alignedPath,width,style(brush),dashGap(brush)):stroke?RoadStrokeGeometry.between(first,flatEnd,width,style(brush),dashGap(brush),position(brush))
-                :java.util.Map.<RoadPaintPlan.Cell,float[]>of();
+        int style = style(brush), dashGap = dashGap(brush), position = position(brush);
+        boolean yellowCenter = !area && stroke && tag.getBoolean(YELLOW_CENTER) && RoadPaintPlan.hasCenterRow(width);
+        RoadCurveGeometry.End startJoin = null, endJoin = null;
+        if (path == RoadCurveGeometry.CURVE) {
+            var middle = pathPoints.get(1);
+            startJoin = RoadMarkingMesh.curveEnd(level, first, middle, width, spacing, style);
+            endJoin = RoadMarkingMesh.curveEnd(level, last, middle, width, spacing, style);
+        }
+        var alignedPath = path > 0 ? RoadCurveGeometry.prepare(pathPoints, path, roadEdges, startJoin, endJoin) : null;
+        var markings = !area && stroke
+                ? path > 0 ? RoadCurveGeometry.markings(alignedPath,width,style,dashGap,spacing,yellowCenter)
+                    : RoadStrokeGeometry.markings(first,flatEnd,width,style,dashGap,position,spacing,yellowCenter)
+                : RoadPaintPlan.Markings.EMPTY;
+        var geometry = area ? areaPlan.geometry() : markings.worldGeometry();
+        if ((path > 0 || yellowCenter) && geometry.isEmpty()) return fail(player,"path_invalid");
         // Include dash gaps so repainting a solid line clears the spaces too.
-        if (path > 0 && geometry.isEmpty()) return fail(player,"path_invalid");
-        var coverage=!area && stroke && style(brush)==1
-            ? path>0?RoadCurveGeometry.between(alignedPath,width,3,dashGap(brush))
-                :RoadStrokeGeometry.between(first,flatEnd,width,3,dashGap(brush),position(brush)):geometry;
+        var coverage = !area && stroke && style == 1
+                ? path > 0 ? RoadCurveGeometry.between(alignedPath,width,3,dashGap,spacing)
+                    : RoadStrokeGeometry.markings(first,flatEnd,width,3,dashGap,position,spacing,false).sides()
+                : geometry;
+        PaintColor brushColor = BrushItem.getColor(brush);
         List<RoadPaintPlan.Cell> cells = area?areaPlan.coverage():stroke?List.copyOf(coverage.keySet()):route;
         if (cells.isEmpty()) return fail(player, "too_long");
         Direction orientation = area ? Direction.NORTH : start.equals(clicked) ? player.getDirection()
@@ -183,7 +207,8 @@ public final class RoadPainting {
             if (pos == null) return fail(player,"needs_road");
             if (!level.isLoaded(pos) || !level.mayInteract(player, pos)
                     || !player.mayUseItemAt(pos, Direction.UP, brush)) return fail(player, "blocked");
-            Change change = prepare(level, pos, brush, orientation,stroke?geometry.getOrDefault(cell,new float[0]):null);
+            PaintColor color = markings.center().containsKey(cell) ? PaintColor.YELLOW : brushColor;
+            Change change = prepare(level, pos, brush, orientation,stroke?geometry.getOrDefault(cell,new float[0]):null,color);
             if (change == null) return fail(player, "needs_road");
             if (!same(level, change)) changes.add(change);
         }
@@ -205,8 +230,13 @@ public final class RoadPainting {
         RoadPaintUndo.finish(undo);
         player.getInventory().setChanged();
         if (!changes.isEmpty()) level.playSound(null, clicked, SoundEvents.SLIME_BLOCK_PLACE, SoundSource.BLOCKS, 0.8F, 2);
-        if (batch || area)
+        if (path == RoadCurveGeometry.CURVE) {
+            int joined = (startJoin == null ? 0 : 1) + (endJoin == null ? 0 : 1);
+            player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush.curve_painted",
+                    changes.size(), joined), true);
+        } else if (batch || area) {
             player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush.painted", changes.size()), true);
+        }
         return InteractionResult.SUCCESS;
     }
     private static void apply(Level level, Change change) {
@@ -218,7 +248,7 @@ public final class RoadPainting {
             colored.setStrokeVertices(change.stroke, change.dashGap, change.automaticPosition);
         }
     }
-    private static Change prepare(Level level, BlockPos pos, ItemStack brush, Direction orientation,float[] stroke) {
+    private static Change prepare(Level level, BlockPos pos, ItemStack brush, Direction orientation,float[] stroke,PaintColor paint) {
         BlockState old = level.getBlockState(pos);
         if (!isRoad(old)) return null;
         RoadType type = old.getBlock() instanceof RoadBlock road ? road.getDefaultRoadType()
@@ -251,7 +281,7 @@ public final class RoadPainting {
                 basePainted = base != PaintColor.NONE;
             }
         }
-        PaintColor paint = BrushItem.getColor(brush), marking = paint;
+        PaintColor marking = paint;
         if (autoStyle < 0 && pattern == 0) { base = paint; basePainted = true; marking = PaintColor.NONE; }
         BlockState state = block.defaultBlockState().setValue(RoadBlock.FACING, orientation)
             .setValue(RoadBlock.BASE_PAINTED, basePainted);

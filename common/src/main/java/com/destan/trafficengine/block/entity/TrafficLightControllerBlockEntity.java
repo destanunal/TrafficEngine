@@ -331,7 +331,15 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
     private void applyRequestIdle(Level level) {
         TrafficLightSchedule schedule = getFirstOrMainSchedule();
         if (!schedule.isSequentialGreens() || schedule.getEntries().isEmpty()) return;
-        int throughId = schedule.getEntries().get(0).getPhaseId();
+        TrafficLightScheduleEntryData through = null;
+        for (TrafficLightScheduleEntryData entry : schedule.getEntries()) {
+            if (entry.getDurationTicks() > 0) {
+                through = entry;
+                break;
+            }
+        }
+        if (through == null) return;
+        int throughId = through.getPhaseId();
         for (WorldLocation location : trafficLightLocations) {
             if (!level.isLoaded(location.getLocationBlockPos())) continue;
             if (com.destan.trafficengine.util.SignalFaces.get(level,location) instanceof TrafficLightBlockEntity light
@@ -401,6 +409,21 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
         this.totalTicks = 0;
         this.ticks = 0;
         notifyUpdate();
+    }
+
+    public boolean isRequestRunning() {
+        return running && !schedules.isEmpty() && schedules.get(0).getTrigger() == TrafficLightTrigger.ON_REQUEST;
+    }
+
+    public boolean requestSchedule() {
+        TrafficLightSchedule schedule = getFirstOrMainSchedule();
+        if (schedule.getTrigger() != TrafficLightTrigger.ON_REQUEST) return false;
+        if (running) return true;
+        int duration = schedule.isSequentialGreens() ? schedule.getSequentialEndTick() - schedule.getSequentialStartTick()
+                : schedule.hasPhaseTimings() ? schedule.getLongestCycleTicks() : schedule.getTotalDurationTicks();
+        if (duration <= 0) return false;
+        startSchedule(false);
+        return true;
     }
 
     public boolean isFirstIteration() {

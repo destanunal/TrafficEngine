@@ -46,8 +46,10 @@ public class PaintBrushScreen extends TrafficEngineScreen {
     private boolean saved, customEnabled;
     private com.destan.trafficengine.data.PixelPattern customPattern = com.destan.trafficengine.data.PixelPattern.EMPTY;
     boolean batchPainting;
-    int lineStyle, paintWidth, dashGap, linePosition, areaStyle, areaShape, pathShape;
+    int lineStyle, paintWidth, dashGap, linePosition, areaStyle, areaShape, pathShape, curveSpacing;
+    boolean yellowCenter;
     private RoadAreaGeometry.Result areaPreview;
+    private com.destan.trafficengine.item.RoadPaintPlan.Markings curvePreview;
     private final net.minecraft.world.InteractionHand brushHand;
     private Category category = Category.ALL;
     private String query = "";
@@ -64,10 +66,10 @@ public class PaintBrushScreen extends TrafficEngineScreen {
     private boolean draggingScrollbar;
 
     public PaintBrushScreen(int patternId, PaintColor color, int lineStyle, boolean batch, int paintWidth, int dashGap, int linePosition, int areaStyle, int areaShape, net.minecraft.world.InteractionHand hand) {
-        this(patternId,color,lineStyle,batch,paintWidth,dashGap,linePosition,areaStyle,areaShape,0,hand);
+        this(patternId,color,lineStyle,batch,paintWidth,dashGap,linePosition,areaStyle,areaShape,0,0,false,hand);
     }
 
-    public PaintBrushScreen(int patternId, PaintColor color, int lineStyle, boolean batch, int paintWidth, int dashGap, int linePosition, int areaStyle, int areaShape, int pathShape, net.minecraft.world.InteractionHand hand) {
+    public PaintBrushScreen(int patternId, PaintColor color, int lineStyle, boolean batch, int paintWidth, int dashGap, int linePosition, int areaStyle, int areaShape, int pathShape, int curveSpacing, boolean yellowCenter, net.minecraft.world.InteractionHand hand) {
         super(Component.translatable("gui.trafficengine.paint_brush.title"));
         this.patternId = patternId;
         if (net.minecraft.client.Minecraft.getInstance().player != null) {
@@ -82,6 +84,8 @@ public class PaintBrushScreen extends TrafficEngineScreen {
         this.lineStyle = lineStyle; this.batchPainting = batch; this.paintWidth = com.destan.trafficengine.item.RoadPaintPlan.normalizeWidth(paintWidth); this.brushHand = hand;
         this.dashGap = dashGap == 4 ? 4 : 2;
         this.linePosition = Math.max(0, Math.min(2, linePosition));
+        this.curveSpacing = com.destan.trafficengine.item.RoadPaintPlan.normalizeCurveSpacing(curveSpacing);
+        this.yellowCenter = yellowCenter;
         this.pathShape=com.destan.trafficengine.item.RoadCurveGeometry.normalize(pathShape);
         this.linePosition=com.destan.trafficengine.item.RoadPaintPlan.normalizePosition(batch,this.paintWidth,this.pathShape,this.linePosition);
         this.areaStyle=Math.max(0,Math.min(3,areaStyle));this.areaShape=Math.max(0,Math.min(2,areaShape));
@@ -233,8 +237,9 @@ public class PaintBrushScreen extends TrafficEngineScreen {
     private void select(int id) {
         patternId = id;
         Pattern selected = PatternCatalog.byId(id);
-        areaPreview=areaStyle>0?RoadAreaPreview.sample(areaShape,areaStyle)
-            :batchPainting && pathShape>0?RoadAreaPreview.curveSample(pathShape,paintWidth,lineStyle,dashGap,linePosition):null;
+        areaPreview=areaStyle>0?RoadAreaPreview.sample(areaShape,areaStyle):null;
+        curvePreview=areaStyle==0 && batchPainting && pathShape>0
+                ? RoadAreaPreview.curveSample(pathShape,paintWidth,lineStyle,dashGap,curveSpacing,yellowCenter) : null;
         previewTexture = areaPreview!=null || lineStyle>=0 ? null : selected==null ? null : selected.texture();
         previewResolution = selected == null ? 16 : selected.textureResolution();
         selectionLabel = areaStyle == 0 && batchPainting && pathShape > 0
@@ -298,7 +303,7 @@ public class PaintBrushScreen extends TrafficEngineScreen {
         // Match the old screen: closing with Escape or Done applies the selection.
         if (!saved) {
             saved = true;
-            ModNetworkManager.UPDATE_PAINT_BRUSH.send(NetworkDirection.toServer(), new PaintBrushPacket(patternId, lineStyle, batchPainting, paintWidth, dashGap, linePosition, areaStyle, areaShape, pathShape, brushHand).withPattern(customPattern, customEnabled).withCategory(category.name()));
+            ModNetworkManager.UPDATE_PAINT_BRUSH.send(NetworkDirection.toServer(), new PaintBrushPacket(patternId, lineStyle, batchPainting, paintWidth, dashGap, linePosition, areaStyle, areaShape, pathShape, brushHand).withPattern(customPattern, customEnabled).withCategory(category.name()).withCurveSpacing(curveSpacing).withYellowCenter(yellowCenter));
         }
         super.onClose();
     }
@@ -329,7 +334,8 @@ public class PaintBrushScreen extends TrafficEngineScreen {
             for (var rect : customPattern.rectangles()) g.fill(px + 4 + rect.x() * drawSize / 16, gridY + 23 + rect.y() * drawSize / 16,
                 px + 4 + (rect.x() + rect.width()) * drawSize / 16, gridY + 23 + (rect.y() + rect.height()) * drawSize / 16, tint);
         } else if(areaPreview!=null)RoadAreaPreview.draw(g,areaPreview,px+4,gridY+23,size-8,size-8,tint);
-        else if(lineStyle>=0) com.destan.trafficengine.client.gui.RoadLinePreview.straight(g,px+4,gridY+23,size-8,size-8,lineStyle,batchPainting?paintWidth:1,dashGap,linePosition,true,tint);
+        else if(curvePreview!=null) RoadAreaPreview.draw(g,curvePreview,px+4,gridY+23,size-8,size-8,tint);
+        else if(lineStyle>=0) com.destan.trafficengine.client.gui.RoadLinePreview.straight(g,px+4,gridY+23,size-8,size-8,lineStyle,batchPainting?paintWidth:1,dashGap,linePosition,true,tint,curveSpacing,yellowCenter && batchPainting);
         if (!customEnabled && previewTexture != null) drawPattern(g, previewTexture, px + 4, gridY + 23, size - 8, previewResolution);
         int detailsY = gridY + 22 + size;
         TEText.drawWrappedLeft(g, font, customEnabled ? customCaption : selectionLabel,

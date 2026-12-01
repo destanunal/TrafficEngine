@@ -16,6 +16,16 @@ public final class RoadAutoGeometry {
                 * (facing == Direction.NORTH || facing == Direction.EAST ? 1 : -1);
     }
 
+    /** Use the offset of the stripe that actually approaches the edge. */
+    static double sharedPort(Direction edge, Direction facing, int position, Direction other, int otherPosition) {
+        boolean approaches = edge.getAxis() == facing.getAxis();
+        boolean otherApproaches = edge.getAxis() == other.getAxis();
+        if (!approaches && !otherApproaches) return Double.NaN;
+        if (!approaches) return .5 + offset(other, otherPosition);
+        if (!otherApproaches) return .5 + offset(facing, position);
+        return .5 + (offset(facing, position) + offset(other, otherPosition)) / 2;
+    }
+
     /** NaN means no neighbour. Other values are shared coordinates along the block edge. */
     public static float[] connected(Direction facing, int style, int position, double[] neighbours) {
         double[] ports = neighbours.clone();
@@ -27,8 +37,10 @@ public final class RoadAutoGeometry {
             connected.add(facing); connected.add(facing.getOpposite());
         } else if (connected.size() == 1) {
             Direction side = connected.get(0);
-            ports[side.getOpposite().get2DDataValue()] = ports[side.get2DDataValue()];
-            connected.add(side.getOpposite());
+            boolean alongFacing = side.getAxis() == facing.getAxis();
+            Direction exit = alongFacing ? side.getOpposite() : facing;
+            ports[exit.get2DDataValue()] = alongFacing && style == 2 ? ports[side.get2DDataValue()] : .5 + offset(facing, position);
+            connected.add(exit);
         }
         Map<RoadPaintPlan.Cell, List<Float>> mesh = new LinkedHashMap<>();
         double width = RoadStrokeGeometry.lineWidth(style);
@@ -38,9 +50,22 @@ public final class RoadAutoGeometry {
             var first = port(a, ports[a.get2DDataValue()]);
             var last = port(b, ports[b.get2DDataValue()]);
             if (a.getOpposite() == b) {
-                if (style == 1) {
-                    for (double[] run : new double[][]{{0, .125}, {.375, .625}, {.875, 1}})
-                        strip(mesh, lerp(first, last, run[0]), lerp(first, last, run[1]), bands, width);
+                double firstOffset = ports[a.get2DDataValue()], lastOffset = ports[b.get2DDataValue()];
+                if (firstOffset != lastOffset) {
+                    List<RoadStrokeGeometry.Point> path = new ArrayList<>(17);
+                    for (int i = 0; i <= 16; i++) {
+                        double t = i / 16.0;
+                        double smooth = t * t * (3 - 2 * t);
+                        double transverse = firstOffset + (lastOffset - firstOffset) * smooth;
+                        path.add(a.getAxis() == Direction.Axis.X
+                                ? new RoadStrokeGeometry.Point(first.x() + (last.x() - first.x()) * t, transverse)
+                                : new RoadStrokeGeometry.Point(transverse, first.z() + (last.z() - first.z()) * t));
+                    }
+                    paintPath(mesh, path, bands, width, style);
+                } else if (style == 1) {
+                    strip(mesh, first, lerp(first, last, .125), bands, width);
+                    strip(mesh, lerp(first, last, .375), lerp(first, last, .625), bands, width);
+                    strip(mesh, lerp(first, last, .875), last, bands, width);
                 } else strip(mesh, first, last, bands, width);
             } else {
                 double cx = a == Direction.EAST || b == Direction.EAST ? 1 : 0;
@@ -53,7 +78,7 @@ public final class RoadAutoGeometry {
                     path.add(new RoadStrokeGeometry.Point(cx + (first.x() - cx) * Math.cos(angle) + (last.x() - cx) * Math.sin(angle),
                             cz + (first.z() - cz) * Math.cos(angle) + (last.z() - cz) * Math.sin(angle)));
                 }
-                curvedStrip(mesh, path, bands, width);
+                paintPath(mesh, path, bands, width, style);
             }
         } else {
             double x = mean(ports[Direction.NORTH.get2DDataValue()], ports[Direction.SOUTH.get2DDataValue()], .5 + offset(facing, position));
@@ -68,6 +93,17 @@ public final class RoadAutoGeometry {
             }
         }
         return RoadStrokeGeometry.pack(mesh).getOrDefault(CELL, new float[0]);
+    }
+
+    private static void paintPath(Map<RoadPaintPlan.Cell, List<Float>> mesh, List<RoadStrokeGeometry.Point> path,
+            double[] bands, double width, int style) {
+        if (style == 1) {
+            curvedStrip(mesh, path.subList(0, 3), bands, width);
+            curvedStrip(mesh, path.subList(6, 11), bands, width);
+            curvedStrip(mesh, path.subList(14, 17), bands, width);
+        } else {
+            curvedStrip(mesh, path, bands, width);
+        }
     }
 
     private static double mean(double a, double b, double fallback) {

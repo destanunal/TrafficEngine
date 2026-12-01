@@ -70,7 +70,7 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
     }
     private static final VoxelShape[][][] SUNK_SHAPES = new VoxelShape[9][4][2];
     private static final VoxelShape[][] HOUSING_SHAPES = new VoxelShape[9][4];
-    private static final int PRESS_DURATION = 30;
+    public static final int PRESS_DURATION = 8;
 
     public static final VoxelShape SHAPE_COMMON = Block.box(7, 0, 7, 9, 16, 9);
 
@@ -130,52 +130,29 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
         // Allow BlockItem placement to reach the upper pole face without pressing the button.
         if (pPlayer.getItemInHand(pHand).getItem() instanceof net.minecraft.world.item.BlockItem)
             return InteractionResult.PASS;
-        if (!pState.getValue(POWERED) && !pState.getValue(ACTIVATED)) {
-            Direction direction = pResult.getDirection();
-            BlockPos blockpos = pResult.getBlockPos();
-            boolean flag = this.isProperHit(pState, direction, pResult.getLocation().y - (double)blockpos.getY() + pState.getValue(SINK)/8D);
-            if (flag) {
-                this.press(pState, pLevel, pPos);
-                pLevel.gameEvent(pPlayer, GameEvent.BLOCK_ACTIVATE, pPos);
-                return InteractionResult.SUCCESS;
-            }
+        if (pState.getValue(POWERED)) return InteractionResult.CONSUME;
+        double hitY = pResult.getLocation().y - pPos.getY() + pState.getValue(SINK) / 8D;
+        if (pResult.getDirection() != pState.getValue(FACING) || hitY < 0.0625 || hitY > 0.9375)
+            return InteractionResult.FAIL;
+
+        if (!pLevel.isClientSide) {
+            boolean accepted = pLevel.getBlockEntity(pPos) instanceof TrafficLightRequestButtonBlockEntity button
+                    && button.activate();
+            pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, true).setValue(ACTIVATED, accepted));
+            pLevel.playSound(null, pPos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON, SoundSource.BLOCKS, 0.3F, 0.9F);
+            pLevel.scheduleTick(pPos, this, PRESS_DURATION);
+            pLevel.gameEvent(pPlayer, GameEvent.BLOCK_ACTIVATE, pPos);
         }
-
-        return InteractionResult.FAIL;
+        return InteractionResult.sidedSuccess(pLevel.isClientSide);
     }
 
-    private boolean isProperHit(BlockState state, Direction pDirection, double pDistanceY) {
-        if (pDirection ==  state.getValue(FACING) && !(pDistanceY > (double)0.9375F) && !(pDistanceY < (double)0.0625F)) {
-            return true;
-        } else {
-           return false;
-        }
-    }
-
-    public void press(BlockState pState, Level pLevel, BlockPos pPos) {
-        pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, Boolean.valueOf(true)));
-        pLevel.playSound(null, pPos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON, SoundSource.BLOCKS, 0.3F, 0.90000004F);
-        pLevel.scheduleTick(pPos, this, PRESS_DURATION);
-    }
-    
     @Override
-    public void tick(BlockState pState, ServerLevel pLevel, BlockPos pPos, RandomSource pRand) {
-        if (pState.getValue(POWERED)) {
-            if (pLevel.getBlockEntity(pPos) instanceof TrafficLightRequestButtonBlockEntity blockEntity && blockEntity.isValidLinked()) {
-                if (blockEntity.activate()) {
-                    pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, false).setValue(ACTIVATED, true));
-                } else {
-                    pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, false).setValue(ACTIVATED, false));
-                }
-            } else {
-                pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, false).setValue(ACTIVATED, false));
-            }
-
-            pLevel.playSound(null, pPos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF, SoundSource.BLOCKS, 0.3F, 0.75F);
-            pLevel.gameEvent(null, GameEvent.BLOCK_DEACTIVATE, pPos);              
-        }
+    public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        if (!state.getValue(POWERED)) return;
+        level.setBlockAndUpdate(pos, state.setValue(POWERED, false));
+        level.playSound(null, pos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_OFF, SoundSource.BLOCKS, 0.3F, 0.75F);
+        level.gameEvent(null, GameEvent.BLOCK_DEACTIVATE, pos);
     }
-
 
     @Override
     @SuppressWarnings("deprecation")

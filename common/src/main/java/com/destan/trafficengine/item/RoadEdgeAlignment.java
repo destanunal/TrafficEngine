@@ -14,7 +14,8 @@ public final class RoadEdgeAlignment {
     private record Hit(double distance,int x,int z) {}
     private RoadEdgeAlignment() {}
 
-    static List<Point> align(List<Point> input,boolean closed,List<RoadPaintPlan.Cell> clicks,Surface access) {
+    static List<Point> align(List<Point> input, boolean closed, List<RoadPaintPlan.Cell> clicks,
+            Surface access, boolean startJoined, boolean endJoined) {
         if(input.size()<3 || access==null)return input;
         Cache road=new Cache(access);
         // The inward edge of a roundabout must belong to its central island, not a traffic splitter.
@@ -36,7 +37,7 @@ public final class RoadEdgeAlignment {
             Point p=input.get(i),a=input.get(neighbour(distance,size,i,-1,closed)),b=input.get(neighbour(distance,size,i,1,closed));
             double dx=b.x()-a.x(),dz=b.z()-a.z(),d=Math.hypot(dx,dz);if(d<1e-8)continue;
             nx[i]=-dz/d;nz[i]=dx/d;
-            basis(distance[i]/length,closed,basis[i]);
+            basis(distance[i]/length,closed,basis[i],startJoined,endJoined);
             double seed=seed(p,nx[i],nz[i],road);if(!Double.isFinite(seed))continue;
             double x=p.x()+nx[i]*seed,z=p.z()+nz[i]*seed;
             Hit left=edge(x,z,nx[i],nz[i],road),right=edge(x,z,-nx[i],-nz[i],road);
@@ -95,13 +96,15 @@ public final class RoadEdgeAlignment {
         return index;
     }
 
-    private static void basis(double u,boolean closed,double[] row) {
+    private static void basis(double u,boolean closed,double[] row,boolean startJoined,boolean endJoined) {
         if(closed) {
             row[0]=1;
             for(int k=1;k<=HARMONICS;k++){row[k*2-1]=Math.cos(2*Math.PI*k*u);row[k*2]=Math.sin(2*Math.PI*k*u);}
         } else {
-            // Endpoint-zero Chebyshev terms keep the curve joined to the clicked straight markings.
-            double t=2*u-1,e=1-t*t;
+            // Keep both the position and the incoming angle fixed at a joined end.
+            double t = 2*u-1, e = 1-t*t;
+            if (startJoined) e *= 1+t;
+            if (endJoined) e *= 1-t;
             row[0]=e;row[1]=e*t;row[2]=e*(2*t*t-1);row[3]=e*(4*t*t*t-3*t);
         }
     }

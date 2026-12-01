@@ -13,6 +13,7 @@ import com.destan.trafficengine.block.LedDevicePartBlock;
 import com.destan.trafficengine.block.RetractableBarrierBlock;
 import com.destan.trafficengine.block.RoadBarrierFenceBlock;
 import com.destan.trafficengine.block.TrafficBollardBlock;
+import com.destan.trafficengine.block.TrafficBarrelBlock;
 import com.destan.trafficengine.block.TrafficConeBlock;
 import com.destan.trafficengine.block.TrafficLightBlock;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
@@ -62,7 +63,7 @@ public class ParticleEngineMixin {
             trafficengine$breakParticleDenominator = 8;
         } else if (state.getBlock() instanceof LedDeviceBlock display && display.getDeviceType().isTrafficDisplay()) {
             trafficengine$breakParticleDenominator = display.getDeviceType().getDisplaySize() > 2 ? 8 : 4;
-        } else if (state.getBlock().getClass() == TrafficConeBlock.class) {
+        } else if (state.getBlock().getClass() == TrafficConeBlock.class || state.getBlock() instanceof TrafficBarrelBlock) {
             trafficengine$breakParticleDenominator = 4;
         } else if (state.getBlock() instanceof TrafficBollardBlock) {
             trafficengine$breakParticleDenominator = 2;

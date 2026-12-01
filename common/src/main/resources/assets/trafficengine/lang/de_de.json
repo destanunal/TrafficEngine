@@ -1,4 +1,12 @@
 {
+  "gui.trafficengine.paint_brush.rows": "Spuranzahl",
+  "gui.trafficengine.paint_brush.curve_spacing": "Spurabstand (Blöcke)",
+  "gui.trafficengine.paint_brush.center.same": "Einfarbig",
+  "gui.trafficengine.paint_brush.center.yellow": "Gelbe Mittellinie",
+  "item.trafficengine.paint_brush.curve_painted": "%s Blöcke bemalt · Verbundene Enden: %s/2",
+  "item.trafficengine.paint_brush.curve_next_end": "2/3 · Klicke mit rechts auf das andere Ende.",
+  "item.trafficengine.paint_brush.curve_next_middle": "1/3 · Klicke mit rechts auf die Kurvenmitte.",
+  "gui.trafficengine.paint_brush.usage.curve": "Rechtsklick der Reihe nach:\n1. Erstes Linienende\n2. Mitte der Kurve\n3. Zweites Linienende",
   "gui.trafficengine.patterns.name.2": "Diagonale Linie",
   "gui.trafficengine.patterns.name.3": "Winkellinie",
   "gui.trafficengine.patterns.name.4": "T-Kreuzungslinie",

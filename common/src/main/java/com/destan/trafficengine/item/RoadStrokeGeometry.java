@@ -23,9 +23,14 @@ public final class RoadStrokeGeometry {
     }
     /** Position: 0 centered, 1 left, 2 right, relative to the first-to-last click direction. */
     public static Map<RoadPaintPlan.Cell,float[]> between(RoadPaintPlan.Cell start,RoadPaintPlan.Cell end,int width,int style,int dashGap,int position) {
+        return markings(start, end, width, style, dashGap, position, RoadPaintPlan.LINE_SPACING, false).sides();
+    }
+
+    static RoadPaintPlan.Markings markings(RoadPaintPlan.Cell start, RoadPaintPlan.Cell end,
+            int width, int style, int dashGap, int position, int spacing, boolean yellowCenter) {
         long dx=(long)end.x()-start.x(),dz=(long)end.z()-start.z();
         if(start.y()!=end.y() || Math.max(Math.abs(dx),Math.abs(dz))>RoadPaintPlan.MAX_DISTANCE
-                || width<1 || width>RoadPaintPlan.MAX_WIDTH || width%2==0 || style<0 || style>3 || dx==0 && dz==0)return Map.of();
+                || width<1 || width>RoadPaintPlan.MAX_WIDTH || style<0 || style>3 || dx==0 && dz==0)return RoadPaintPlan.Markings.EMPTY;
         // Keep dash phase stable while left/right follows the direction in which the player paints.
         boolean reversed=start.x()>end.x() || start.x()==end.x() && start.z()>end.z();
         if(reversed) {
@@ -34,19 +39,23 @@ public final class RoadStrokeGeometry {
         double length=Math.hypot(dx,dz),tx=dx/length,tz=dz/length,nx=-tz,nz=tx;
         double x=start.x()+0.5,z=start.z()+0.5;
         Map<RoadPaintPlan.Cell,List<Float>> pieces=new LinkedHashMap<>();
+        Map<RoadPaintPlan.Cell,List<Float>> center = yellowCenter && RoadPaintPlan.hasCenterRow(width)
+                ? new LinkedHashMap<>() : null;
         double thickness=lineWidth(style);
         double[] bands=style==2?new double[]{-0.1875,0.1875}:new double[]{0};
         double side=positionOffset(width>1?0:position);
         if(reversed)side=-side;
-        for(int lane=-width/2;lane<=width/2;lane++) for(double band:bands) {
+        for(int row=0;row<width;row++) for(double band:bands) {
+            var rowPieces = center != null && row == width / 2 ? center : pieces;
+            double offset=RoadPaintPlan.rowOffset(row,width,spacing)+band+side;
             if(style==1) {
                 // Every dash is two blocks along the actual road angle. Do not shorten the final dash.
                 int gap=dashGap==4?4:2;
                 for(double distance=-0.5;distance+2<=length+0.5+1e-8;distance+=2+gap)
-                    if(!strip(pieces,start.y(),x,z,tx,tz,nx,nz,distance,distance+2,lane*RoadPaintPlan.LINE_SPACING+band+side,thickness))return Map.of();
-            } else if(!strip(pieces,start.y(),x,z,tx,tz,nx,nz,-0.5,length+0.5,lane*RoadPaintPlan.LINE_SPACING+band+side,thickness))return Map.of();
+                    if(!strip(rowPieces,start.y(),x,z,tx,tz,nx,nz,distance,distance+2,offset,thickness))return RoadPaintPlan.Markings.EMPTY;
+            } else if(!strip(rowPieces,start.y(),x,z,tx,tz,nx,nz,-0.5,length+0.5,offset,thickness))return RoadPaintPlan.Markings.EMPTY;
         }
-        return pack(pieces);
+        return new RoadPaintPlan.Markings(pack(pieces), center == null ? Map.of() : pack(center));
     }
     public static float[] single(RoadPaintPlan.Cell cell, int dx, int dz, int style, int position) {
         if (Math.abs(dx) + Math.abs(dz) != 1 || style < 0 || style > 3) return new float[0];
