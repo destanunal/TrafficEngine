@@ -3,6 +3,7 @@ package com.destan.trafficengine.network.packets.cts;
 import com.destan.trafficengine.Constants;
 import com.destan.trafficengine.item.BrushItem;
 import com.destan.trafficengine.item.RoadPainting;
+import com.destan.trafficengine.item.RoadPaintPlan;
 import com.destan.trafficengine.network.PacketStatus;
 import com.destan.trafficengine.network.NetworkPacketContext;
 import com.destan.trafficengine.network.NetworkPacketData;
@@ -12,7 +13,8 @@ import net.minecraft.world.InteractionHand;
 
 public class PaintBrushPacket extends NetworkPacketData {
     private int pattern, lineStyle, width, dashGap, linePosition, areaStyle, areaShape, pathShape;
-    private boolean batch, offhand;
+    private int curveSpacing = RoadPaintPlan.LINE_SPACING;
+    private boolean batch, offhand, yellowCenter;
     private boolean customEnabled;
     private String category;
     private static String validCategory(String value) {
@@ -23,6 +25,14 @@ public class PaintBrushPacket extends NetworkPacketData {
         };
     }
     public PaintBrushPacket withCategory(String value) { category = validCategory(value); return this; }
+    public PaintBrushPacket withCurveSpacing(int spacing) {
+        curveSpacing = RoadPaintPlan.normalizeCurveSpacing(spacing);
+        return this;
+    }
+    public PaintBrushPacket withYellowCenter(boolean enabled) {
+        yellowCenter = enabled;
+        return this;
+    }
     private com.destan.trafficengine.data.PixelPattern custom = com.destan.trafficengine.data.PixelPattern.EMPTY;
     public PaintBrushPacket withPattern(com.destan.trafficengine.data.PixelPattern pattern, boolean enabled) { custom = pattern; customEnabled = enabled && !pattern.isEmpty(); return this; }
     public PaintBrushPacket(PacketStatus status) { super(status); }
@@ -45,6 +55,8 @@ public class PaintBrushPacket extends NetworkPacketData {
         nbt.putInt("width",width);nbt.putBoolean("offhand",offhand);
         nbt.putInt("dash_gap",dashGap);nbt.putInt("line_position",linePosition);
         nbt.putInt("path_shape",pathShape);
+        nbt.putInt(RoadPainting.CURVE_SPACING,curveSpacing);
+        nbt.putBoolean(RoadPainting.YELLOW_CENTER,yellowCenter);
         nbt.putInt("area_style",areaStyle);nbt.putInt("area_shape",areaShape);
     }
     @Override protected void read(CompoundTag nbt) {
@@ -55,6 +67,8 @@ public class PaintBrushPacket extends NetworkPacketData {
         batch=nbt.getBoolean("batch");width=nbt.getInt("width");offhand=nbt.getBoolean("offhand");
         dashGap=nbt.getInt("dash_gap")==4?4:2;linePosition=Math.max(0,Math.min(2,nbt.getInt("line_position")));
         pathShape=com.destan.trafficengine.item.RoadCurveGeometry.normalize(nbt.getInt("path_shape"));
+        curveSpacing=RoadPaintPlan.normalizeCurveSpacing(nbt.getInt(RoadPainting.CURVE_SPACING));
+        yellowCenter=nbt.getBoolean(RoadPainting.YELLOW_CENTER);
         linePosition=com.destan.trafficengine.item.RoadPaintPlan.normalizePosition(batch,width,pathShape,linePosition);
         areaStyle=Math.max(0,Math.min(3,nbt.getInt("area_style")));areaShape=Math.max(0,Math.min(2,nbt.getInt("area_shape")));
     }
@@ -69,6 +83,8 @@ public class PaintBrushPacket extends NetworkPacketData {
         tag.putInt(RoadPainting.DASH_GAP,packet.dashGap==4?4:2);
         tag.putInt(RoadPainting.POSITION,com.destan.trafficengine.item.RoadPaintPlan.normalizePosition(packet.batch,packet.width,packet.pathShape,packet.linePosition));
         tag.putInt(RoadPainting.PATH,packet.pathShape);
+        tag.putInt(RoadPainting.CURVE_SPACING,packet.curveSpacing);
+        tag.putBoolean(RoadPainting.YELLOW_CENTER,packet.yellowCenter);
         tag.putInt(RoadPainting.AREA_STYLE,packet.areaStyle);tag.putInt(RoadPainting.AREA_SHAPE,packet.areaShape);
         if (packet.custom.isEmpty()) tag.remove("custom_road_pattern");
         else tag.putLongArray("custom_road_pattern", packet.custom.bits());

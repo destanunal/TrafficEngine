@@ -75,7 +75,7 @@ public class BrushItem extends Item {
         } else if (level.isClientSide) {
             ClientWrapper.showPaintBrushScreen(nbt.getInt(NBT_PATTERN), PaintColor.getByIndex(nbt.getInt(NBT_COLOR)),
                 RoadPainting.style(stack), nbt.getBoolean(RoadPainting.BATCH), RoadPaintPlan.normalizeWidth(nbt.getInt(RoadPainting.WIDTH)),
-                RoadPainting.dashGap(stack), RoadPainting.position(stack), RoadPainting.areaStyle(stack), RoadPainting.areaShape(stack), RoadPainting.pathShape(stack), hand);
+                RoadPainting.dashGap(stack), RoadPainting.position(stack), RoadPainting.areaStyle(stack), RoadPainting.areaShape(stack), RoadPainting.pathShape(stack), nbt.getInt(RoadPainting.CURVE_SPACING), nbt.getBoolean(RoadPainting.YELLOW_CENTER), hand);
         }
 
         return new InteractionResultHolder<>(InteractionResult.SUCCESS, stack);
@@ -174,6 +174,15 @@ public class BrushItem extends Item {
         BlockPos pos = pContext.getClickedPos();
         BlockState state = level.getBlockState(pos);
         Player player = pContext.getPlayer();
+
+        if (player != null && player.isShiftKeyDown() && RoadPainting.hasPathSelection(nbt, level)) {
+            if (!level.isClientSide) {
+                RoadPainting.clearSelection(nbt);
+                player.getInventory().setChanged();
+                player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush.selection_cleared"), true);
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
 
         if (player != null && RoadPainting.isRoad(state)) {
             var custom = nbt.getBoolean("custom_road_enabled") ? com.destan.trafficengine.data.PixelPattern.of(nbt.getLongArray(ColoredBlockEntity.CUSTOM_ROAD_PATTERN)) : com.destan.trafficengine.data.PixelPattern.EMPTY;

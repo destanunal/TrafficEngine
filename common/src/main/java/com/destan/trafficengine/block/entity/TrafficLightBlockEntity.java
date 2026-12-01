@@ -12,6 +12,7 @@ import com.destan.trafficengine.TrafficEngine;
 import com.destan.trafficengine.block.TrafficLightControllerBlock;
 import com.destan.trafficengine.block.data.TrafficLightColor;
 import com.destan.trafficengine.block.data.TrafficLightControlType;
+import com.destan.trafficengine.block.data.TrafficLightTrigger;
 import com.destan.trafficengine.block.data.TrafficLightIcon;
 import com.destan.trafficengine.block.data.TrafficLightType;
 import com.destan.trafficengine.data.TrafficLightScheduleEntryData;
@@ -303,7 +304,7 @@ public class TrafficLightBlockEntity extends ColoredBlockEntity {
         this.ticker = 0;
         this.totalTicks = 0;
         this.timedPhase = false;
-        this.running = schedule.getTrigger() == com.destan.trafficengine.block.data.TrafficLightTrigger.NONE;
+        this.running = schedule.getTrigger() == TrafficLightTrigger.NONE;
         notifyUpdate();
     }
 
@@ -534,6 +535,20 @@ public class TrafficLightBlockEntity extends ColoredBlockEntity {
         this.totalTicks = 0;
         this.ticker = 0;
         notifyUpdate();
+    }
+
+    public boolean isRequestRunning() {
+        return running && controlType == TrafficLightControlType.OWN_SCHEDULE
+                && schedule.getTrigger() == TrafficLightTrigger.ON_REQUEST;
+    }
+
+    public boolean requestSchedule() {
+        if (controlType != TrafficLightControlType.OWN_SCHEDULE || schedule.getTrigger() != TrafficLightTrigger.ON_REQUEST)
+            return false;
+        if (running) return true;
+        if (schedule.getTotalDurationTicks() <= 0) return false;
+        startSchedule(false);
+        return true;
     }
 
     public boolean isFirstIteration() {

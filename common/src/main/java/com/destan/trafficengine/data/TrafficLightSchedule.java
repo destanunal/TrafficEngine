@@ -168,7 +168,7 @@ public class TrafficLightSchedule implements NbtSerializable {
                 minimumCycle += duration + SAFETY_INTERVAL_TICKS + (redYellowTicks + getIncomingTransitionTicks());
             }
         }
-        if (!manualController && trigger == TrafficLightTrigger.ON_REQUEST && directions == 1) {
+        if (trigger == TrafficLightTrigger.ON_REQUEST && directions == 1) {
             // With no other vehicle direction, reserve a complete requested crossing interval.
             minimumCycle = first.getDurationTicks() * 2 + (redYellowTicks + getIncomingTransitionTicks())
                 + CROSSING_INTERVAL_TICKS + PEDESTRIAN_RED_BEFORE_VEHICLE_TRANSITION_TICKS;

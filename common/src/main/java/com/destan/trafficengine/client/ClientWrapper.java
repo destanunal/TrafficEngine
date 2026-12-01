@@ -49,8 +49,8 @@ public class ClientWrapper {
         }
     }
 
-    public static void showPaintBrushScreen(int pattern, PaintColor color, int lineStyle, boolean batch, int width, int dashGap, int linePosition, int areaStyle, int areaShape, int pathShape, net.minecraft.world.InteractionHand hand) {
-        Minecraft.getInstance().setScreen(new PaintBrushScreen(pattern, color, lineStyle, batch, width, dashGap, linePosition, areaStyle, areaShape, pathShape, hand));
+    public static void showPaintBrushScreen(int pattern, PaintColor color, int lineStyle, boolean batch, int width, int dashGap, int linePosition, int areaStyle, int areaShape, int pathShape, int curveSpacing, boolean yellowCenter, net.minecraft.world.InteractionHand hand) {
+        Minecraft.getInstance().setScreen(new PaintBrushScreen(pattern, color, lineStyle, batch, width, dashGap, linePosition, areaStyle, areaShape, pathShape, curveSpacing, yellowCenter, hand));
     }
     public static void showRoadInformationSignScreen(com.destan.trafficengine.block.entity.RoadInformationSignBlockEntity sign) {
         Minecraft.getInstance().setScreen(new com.destan.trafficengine.client.screen.RoadInformationSignScreen(sign));
