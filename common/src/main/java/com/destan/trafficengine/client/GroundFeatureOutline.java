@@ -24,7 +24,7 @@ public final class GroundFeatureOutline {
             || state.getBlock() instanceof AsphaltSpeedBumpBlock || state.getBlock() instanceof BikeLaneSeparatorBlock
             || state.getBlock() instanceof CurvedTrafficPoleBlock || state.getBlock() instanceof StreetLampBaseBlock
             || state.getBlock() instanceof TrafficConeBlock || state.getBlock() instanceof DelineatorBlock
-            || state.getBlock() instanceof HydraulicBollardBlock;
+            || state.getBlock() instanceof HydraulicBollardBlock || state.getBlock() instanceof ConcreteBarrierBlock;
     }
     private static BlockState markerModelState(BlockState state) {
         var block = state.getBlock();
@@ -52,6 +52,9 @@ public final class GroundFeatureOutline {
 
     public static boolean render(PoseStack pose,VertexConsumer lines,BlockState state,BlockPos pos,double cameraX,double cameraY,double cameraZ) {
         if(!supports(state))return false;
+        if (state.getBlock() instanceof ConcreteBarrierBlock) {
+            return draw(pose, lines, ConcreteBarrierOutline.edges(state), pos, cameraX, cameraY, cameraZ);
+        }
         state = markerModelState(state);
         boolean lamp=state.getBlock() instanceof StreetLampBaseBlock;
         if(lamp)state=state.setValue(StreetLampBaseBlock.LIT,false).setValue(StreetLampBaseBlock.WATERLOGGED,false);
@@ -88,7 +91,12 @@ public final class GroundFeatureOutline {
             cached=new Cached(model,SelectionMeshEdges.build(faces));
             if(CACHE.size()>=64)CACHE.remove(CACHE.keySet().iterator().next());CACHE.put(state,cached);
         }
-        float[] edges=cached.edges();if(edges.length==0)return false;
+        return draw(pose, lines, cached.edges(), pos, cameraX, cameraY, cameraZ);
+    }
+
+    private static boolean draw(PoseStack pose, VertexConsumer lines, float[] edges, BlockPos pos,
+            double cameraX, double cameraY, double cameraZ) {
+        if (edges.length == 0) return false;
         double x=pos.getX()-cameraX,y=pos.getY()-cameraY,z=pos.getZ()-cameraZ;
         for(int i=0;i<edges.length;i+=15)if(SelectionMeshEdges.visible(edges,i,-x,-y,-z))
             for(int endpoint=0;endpoint<2;endpoint++) {

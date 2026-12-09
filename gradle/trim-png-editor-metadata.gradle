@@ -1,0 +1,138 @@
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.zip.CRC32
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
+import java.util.zip.InflaterInputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Node
+
+// Runtime textures do not need GIMP's XML edit history. Keep the source PNGs,
+// image chunks, color profiles, credits and any unrecognized metadata as authored.
+tasks.named('processResources') {
+    doLast {
+        def allowedElements = [
+            'x:xmpmeta', 'rdf:RDF', 'rdf:Description', 'xmpMM:History', 'rdf:Seq', 'rdf:li'
+        ] as Set
+        def allowedAttributes = [
+            'x:xmptk', 'rdf:about', 'dc:Format', 'tiff:Orientation',
+            'GIMP:API', 'GIMP:Platform', 'GIMP:TimeStamp', 'GIMP:Version',
+            'xmp:CreatorTool', 'xmp:MetadataDate', 'xmp:ModifyDate',
+            'xmpMM:DocumentID', 'xmpMM:InstanceID', 'xmpMM:OriginalDocumentID',
+            'stEvt:action', 'stEvt:changed', 'stEvt:instanceID', 'stEvt:softwareAgent', 'stEvt:when'
+        ] as Set
+        def xml = DocumentBuilderFactory.newInstance()
+        xml.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+        xml.setExpandEntityReferences(false)
+        def parser = xml.newDocumentBuilder()
+        def editorFieldsOnly
+        editorFieldsOnly = { Node node ->
+            if (node.nodeType == Node.TEXT_NODE) return node.nodeValue.isBlank()
+            if (node.nodeType != Node.ELEMENT_NODE || !(node.nodeName in allowedElements)) return false
+            for (int i = 0; i < node.attributes.length; i++) {
+                def name = node.attributes.item(i).nodeName
+                if (!name.startsWith('xmlns:') && !(name in allowedAttributes)) return false
+            }
+            for (Node child = node.firstChild; child != null; child = child.nextSibling) {
+                if (!editorFieldsOnly(child)) return false
+            }
+            true
+        }
+
+        def charset = StandardCharsets.UTF_8
+        def editorHistory = { byte[] bytes, int offset, int length ->
+            String keyword = 'XML:com.adobe.xmp'
+            if (length < keyword.length() + 5
+                    || !new String(bytes, offset, keyword.length(), charset).equals(keyword)) return false
+            int xmlStart = offset + keyword.length()
+            // Keyword terminator, uncompressed flag, method, empty language and translated keyword.
+            for (int i = 0; i < 5; i++) if (bytes[xmlStart++] != 0) return false
+            int xmlLength = offset + length - xmlStart
+            String packet = new String(bytes, xmlStart, xmlLength, charset)
+            if (!packet.contains('GIMP:Version') || !packet.contains('<xmpMM:History')) return false
+            try {
+                def document = parser.parse(new ByteArrayInputStream(bytes, xmlStart, xmlLength))
+                return editorFieldsOnly(document.documentElement)
+            } catch (org.xml.sax.SAXException ignored) {
+                return false
+            }
+        }
+
+        fileTree(destinationDir) {
+            include 'assets/trafficengine/textures/**/*.png'
+        }.each { File texture ->
+            byte[] bytes = texture.bytes
+            if (bytes.length < 20) return
+            def input = ByteBuffer.wrap(bytes)
+            if (input.getLong() != 0x89504e470d0a1a0aL) return
+            int position = 8
+            int imageData = -1
+            int imageDataCount = 0
+            boolean animated = false
+            def editorChunks = []
+            while (position <= bytes.length - 12) {
+                int length = input.getInt(position)
+                if (length < 0 || length > bytes.length - position - 12) return
+                int end = position + length + 12
+                int type = input.getInt(position + 4)
+                if (type == 0x63614258) return // caBX carries signed provenance.
+                if (type == 0x6163544c) animated = true // acTL
+                if (type == 0x49444154) { // IDAT
+                    imageData = position
+                    imageDataCount++
+                }
+                if (type == 0x69545874 && editorHistory(bytes, position + 8, length)) {
+                    editorChunks.add([position, end])
+                }
+                if (type == 0x49454e44) { // IEND
+                    def replacement = null
+                    if (!animated && imageDataCount == 1) {
+                        int oldLength = input.getInt(imageData)
+                        // Recompress the existing filtered scanlines. The image and all ancillary data are unchanged.
+                        byte[] raw = null
+                        try {
+                            raw = new InflaterInputStream(new ByteArrayInputStream(bytes, imageData + 8, oldLength))
+                                .withCloseable { it.readNBytes(1_048_577) }
+                        } catch (IOException ignored) {
+                            // Leave an invalid or unsupported stream as authored.
+                        }
+                        if (raw != null && raw.length <= 1_048_576) {
+                            def compressed = new ByteArrayOutputStream(oldLength)
+                            def deflater = new Deflater(Deflater.BEST_COMPRESSION)
+                            try {
+                                new DeflaterOutputStream(compressed, deflater).withCloseable { it.write(raw) }
+                            } finally {
+                                deflater.end()
+                            }
+                            if (compressed.size() < oldLength) {
+                                byte[] data = compressed.toByteArray()
+                                def crc = new CRC32()
+                                crc.update(bytes, imageData + 4, 4)
+                                crc.update(data)
+                                replacement = ByteBuffer.allocate(data.length + 12)
+                                    .putInt(data.length).putInt(0x49444154).put(data).putInt((int) crc.value).array()
+                            }
+                        }
+                    }
+                    if (editorChunks.isEmpty() && replacement == null) return
+                    if (replacement != null) {
+                        editorChunks.add([imageData, imageData + input.getInt(imageData) + 12])
+                        editorChunks.sort { it[0] }
+                    }
+                    def compact = new ByteArrayOutputStream(bytes.length)
+                    int retainedStart = 0
+                    editorChunks.each { span ->
+                        int start = span[0]
+                        compact.write(bytes, retainedStart, start - retainedStart)
+                        if (start == imageData) compact.write(replacement)
+                        retainedStart = span[1]
+                    }
+                    compact.write(bytes, retainedStart, bytes.length - retainedStart)
+                    texture.bytes = compact.toByteArray()
+                    return
+                }
+                position = end
+            }
+        }
+    }
+}

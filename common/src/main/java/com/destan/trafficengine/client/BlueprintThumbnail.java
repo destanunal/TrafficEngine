@@ -18,13 +18,14 @@ public final class BlueprintThumbnail implements AutoCloseable {
     private static double py(double x,double y,double z){return (x+z)*.5-y*1.2;}
     public void update(BlueprintPlan plan,int turns){
         if(cached==plan&&this.turns==turns&&owned)return;close();if(plan==null)return;
-        var cells=plan.rotated(turns);Map<BlockState,float[]> meshes=new HashMap<>();double x0=Double.POSITIVE_INFINITY,y0=x0,x1=Double.NEGATIVE_INFINITY,y1=x1;
-        for(var cell:cells){float[] edges=meshes.computeIfAbsent(cell.state(),BlueprintPreview::geometry);
+        var cells=plan.rotated(turns);var meshes=new BlueprintPreview.MeshCache();double x0=Double.POSITIVE_INFINITY,y0=x0,x1=Double.NEGATIVE_INFINITY,y1=x1;
+        for(var cell:cells){float[] edges=meshes.get(cell.state());
             for(int i=0;i<edges.length;i+=9)for(int end=0;end<2;end++){int p=i+end*3;double x=cell.pos().getX()+edges[p],y=cell.pos().getY()+edges[p+1],z=cell.pos().getZ()+edges[p+2];double a=px(x,z),b=py(x,y,z);x0=Math.min(x0,a);y0=Math.min(y0,b);x1=Math.max(x1,a);y1=Math.max(y1,b);}}
         if(!Double.isFinite(x0))return;
         double scale=Math.min((W-12)/Math.max(.1,x1-x0),(H-12)/Math.max(.1,y1-y0)),ox=(W-(x1-x0)*scale)/2,oy=(H-(y1-y0)*scale)/2;
         NativeImage image=new NativeImage(W,H,true);
-        for(var cell:cells){float[] edges=meshes.get(cell.state());for(int i=0;i<edges.length;i+=9){int[] points=new int[4];for(int end=0;end<2;end++){int p=i+end*3;double x=cell.pos().getX()+edges[p],y=cell.pos().getY()+edges[p+1],z=cell.pos().getZ()+edges[p+2];points[end*2]=(int)Math.round(ox+(px(x,z)-x0)*scale);points[end*2+1]=(int)Math.round(oy+(py(x,y,z)-y0)*scale);}line(image,points[0],points[1],points[2],points[3]);}}
+        int[] points=new int[4];
+        for(var cell:cells){float[] edges=meshes.get(cell.state());for(int i=0;i<edges.length;i+=9){for(int end=0;end<2;end++){int p=i+end*3;double x=cell.pos().getX()+edges[p],y=cell.pos().getY()+edges[p+1],z=cell.pos().getZ()+edges[p+2];points[end*2]=(int)Math.round(ox+(px(x,z)-x0)*scale);points[end*2+1]=(int)Math.round(oy+(py(x,y,z)-y0)*scale);}line(image,points[0],points[1],points[2],points[3]);}}
         Minecraft.getInstance().getTextureManager().register(ID,new SafeDynamicTexture(image));owned=true;cached=plan;this.turns=turns;
     }
     private static void line(NativeImage image,int x,int y,int endX,int endY){

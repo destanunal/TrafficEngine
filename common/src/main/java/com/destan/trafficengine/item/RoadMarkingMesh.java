@@ -23,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Immutable chunk-mesh data, computed from road surfaces and their current neighbours. */
 public final class RoadMarkingMesh {
     public static final float LIFT = .003125F;
+    private static final float[] EMPTY_VERTICES = new float[0];
     private RoadMarkingMesh() {}
     private record Surface(BlockPos pos, BlockState state, double height) {}
 
@@ -287,8 +288,10 @@ public final class RoadMarkingMesh {
         return closest;
     }
     public static float[] renderVertices(BlockGetter level, BlockPos pos, BlockState state) {
-        if (!(LoadedRoadData.blockEntity(level,pos) instanceof ColoredBlockEntity entity)) return new float[0];
+        if (!(LoadedRoadData.blockEntity(level,pos) instanceof ColoredBlockEntity entity)) return EMPTY_VERTICES;
         float[] top = topVertices(level, pos, state, entity);
+        var pattern = entity.getCustomRoadPattern();
+        if (top.length == 0 || !pattern.isEmpty() && !pattern.touchesBorder()) return top;
         double height = height(state);
         float[] bottoms = new float[4];
         Arrays.fill(bottoms, (float) height);
@@ -301,13 +304,19 @@ public final class RoadMarkingMesh {
     }
     /** Extend paint over the exact top/side join; never leave the lift distance unpainted. */
     public static float[] shell(float[] top, float[] bottoms) {
-        List<Float> mesh = new ArrayList<>();
+        if (top.length < 12) return EMPTY_VERTICES;
+        float[] mesh = new float[top.length];
+        int used = 0;
         for (int q = 0; q + 11 < top.length; q += 12) {
-            float[] cap = Arrays.copyOfRange(top, q, q + 12);
+            if (used + 12 > mesh.length) mesh = Arrays.copyOf(mesh, mesh.length * 2);
+            int cap = used;
+            System.arraycopy(top, q, mesh, cap, 12);
             for (int v = 0; v < 4; v++) {
-                cap[v*3] = pad(cap[v*3]); cap[v*3 + 2] = pad(cap[v*3 + 2]);
+                int vertex = cap + v * 3;
+                mesh[vertex] = pad(mesh[vertex]);
+                mesh[vertex + 2] = pad(mesh[vertex + 2]);
             }
-            add(mesh, cap);
+            used += 12;
             for (int v = 0; v < 4; v++) {
                 int a = v*3, b = ((v+1)%4)*3;
                 float ax = top[q+a], az = top[q+a+2], bx = top[q+b], bz = top[q+b+2];
@@ -316,16 +325,22 @@ public final class RoadMarkingMesh {
                         : az == 0 && bz == 0 ? Direction.NORTH : az == 1 && bz == 1 ? Direction.SOUTH : null;
                 if (side == null || bottoms[side.get2DDataValue()] >= top[q+a+1] - LIFT - 1E-6F) continue;
                 float bottom = Math.max(0, bottoms[side.get2DDataValue()]);
-                add(mesh, new float[]{cap[a],cap[a+1],cap[a+2],cap[a],bottom,cap[a+2],
-                        cap[b],bottom,cap[b+2],cap[b],cap[b+1],cap[b+2]});
+                if (used + 12 > mesh.length) mesh = Arrays.copyOf(mesh, mesh.length * 2);
+                int from = cap + a, to = cap + b;
+                System.arraycopy(mesh, from, mesh, used, 3);
+                mesh[used + 3] = mesh[from];
+                mesh[used + 4] = bottom;
+                mesh[used + 5] = mesh[from + 2];
+                mesh[used + 6] = mesh[to];
+                mesh[used + 7] = bottom;
+                mesh[used + 8] = mesh[to + 2];
+                System.arraycopy(mesh, to, mesh, used + 9, 3);
+                used += 12;
             }
         }
-        float[] vertices = new float[mesh.size()];
-        for (int i = 0; i < vertices.length; i++) vertices[i] = mesh.get(i);
-        return vertices;
+        return used == mesh.length ? mesh : Arrays.copyOf(mesh, used);
     }
     private static float pad(float coordinate) {
         return coordinate == 0 ? -LIFT : coordinate == 1 ? 1 + LIFT : coordinate;
     }
-    private static void add(List<Float> mesh, float[] quad) { for (float value : quad) mesh.add(value); }
 }

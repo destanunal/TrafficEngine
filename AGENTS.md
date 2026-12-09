@@ -15,6 +15,7 @@
 - For code changes, run the affected Gradle `compileJava` tasks by default, plus targeted regression/performance checks where appropriate.
 - Run full packaging/build tasks or create JARs only when the user explicitly requests those artifacts.
 - Do not claim zero FPS impact without measurements.
+- Preserve the useful behavior and visual quality of features while optimizing. Reduce recurring work and measure or check the affected paths before simplifying the feature itself.
 
 ## Interface text
 
@@ -34,5 +35,9 @@
 
 ## Release-note formatting
 
+- Write release notes in English Markdown, with a `# 🆕 Traffic Engine Update <version>` heading and emoji-prefixed section headings grouped by topic. Preserve the user's approved wording when publishing.
 - CurseForge changelogs must use tight lists: no blank lines between consecutive bullet items. Keep each bullet and its text on the same rendered line; preserve spacing around headings and paragraphs.
 - Normalize and validate CurseForge notes before publishing or updating file metadata. Check the rendered HTML for unwanted paragraph wrappers inside list items. Treat this as a persistent release preference.
+
+- Use Gradle `clean build` for explicitly requested release artifacts. Routine checks still use `compileJava`.
+- Publish to CurseForge in this order: Fabric 1.20.1, Forge 1.20.1, Fabric 1.21.1, NeoForge 1.21.1. The Actions repository secret is `CURSEFORGE_TOKEN` and its value belongs in the secret store. See `.github/release/README.md` for the release workflow.

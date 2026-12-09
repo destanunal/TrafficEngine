@@ -23,3 +23,5 @@ processResources {
     from(rootProject.file('LICENSE'))
     from(rootProject.file('README.md'))
 }
+
+apply from: rootProject.file('gradle/trim-png-editor-metadata.gradle')

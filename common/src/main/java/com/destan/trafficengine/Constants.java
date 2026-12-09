@@ -9,7 +9,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.RandomSource;
 
 public class Constants {
-    public static final int MAX_ASPHALT_PATTERNS = 318;
+    public static final int MAX_ASPHALT_PATTERNS = 320;
     public static final int MAX_PAINT = 128;
 
     public static final ColorValue METAL_COLOR = ColorValue.fromInt(0xFF828282);

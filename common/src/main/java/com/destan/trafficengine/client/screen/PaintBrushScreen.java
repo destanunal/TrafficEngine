@@ -1,5 +1,6 @@
 package com.destan.trafficengine.client.screen;
 
+import com.destan.trafficengine.Constants;
 import com.destan.trafficengine.client.gui.TEText;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -16,21 +17,21 @@ import com.destan.trafficengine.client.gui.components.TEPanel;
 import com.destan.trafficengine.client.gui.components.TESearchBox;
 import com.destan.trafficengine.client.gui.theme.TEColors;
 import com.destan.trafficengine.data.PaintColor;
+import com.destan.trafficengine.data.PixelPattern;
 import com.destan.trafficengine.data.RoadPatternNumbers;
 import com.destan.trafficengine.item.RoadAreaGeometry;
 import com.destan.trafficengine.network.packets.cts.PaintBrushPacket;
 import com.destan.trafficengine.network.packets.cts.PaintBrushUndoPacket;
 import com.destan.trafficengine.registry.ModNetworkManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.destan.trafficengine.network.NetworkDirection;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
 
 public class PaintBrushScreen extends TrafficEngineScreen {
     private final PaintColor color;
@@ -58,7 +59,6 @@ public class PaintBrushScreen extends TrafficEngineScreen {
     private double uiScale = 0.9;
     private TESearchBox search;
     private TEButton favoriteButton,areaButton;
-    private List<FormattedCharSequence> favoriteLines = List.of();
     private int favoriteCaptionColor;
     private List<Pattern> filtered = List.of();
     private final List<PatternButton> patternButtons = new ArrayList<>();
@@ -159,41 +159,22 @@ public class PaintBrushScreen extends TrafficEngineScreen {
             if (category == Category.FAVORITES) filter();
         }) {
             @Override protected void renderLabel(GuiGraphics g, int color) {
-                float scale = TEText.layoutScale(g);
-                int lineHeight = Math.round(font.lineHeight * scale);
-                float y = TEText.centeredLinesY(g,font,favoriteLines,getY(),getHeight());
-                for (FormattedCharSequence line : favoriteLines) {
-                    drawFavoriteLine(g, line, getX() + (getWidth() - TEText.width(font,line) * scale) / 2F, y,
-                        active ? favoriteCaptionColor : TEColors.MUTED);
-                    y += lineHeight;
-                }
+                super.renderLabel(g, active ? favoriteCaptionColor : TEColors.MUTED);
             }
         });
         updateFavoriteButton();
         filter();
     }
 
-    private void drawFavoriteLine(GuiGraphics graphics, FormattedCharSequence line, float x, float y, int color) {
-        TEText.drawString(graphics, font, line, x, y, color, false);
-        // A small extra stroke keeps this action emphasized, just below the old 0.8 weight.
-        var pose = graphics.pose().last().pose();
-        float previousX = pose.m30();
-        pose.m30(previousX + .7F * pose.m00());
-        try { TEText.drawString(graphics, font, line, x, y, color, false); }
-        finally { pose.m30(previousX); }
-    }
-
     private void updateFavoriteButton() {
         if (favoriteButton == null) return;
         boolean favorite = customEnabled ? PatternFavorites.contains(customPattern) : PatternFavorites.contains(patternId);
         favoriteButton.setMessage(Component.translatable(favorite
-            ? "gui.trafficengine.patterns.remove_favorite" : "gui.trafficengine.patterns.add_favorite").withStyle(ChatFormatting.BOLD));
-        // Cache whole regular lines when the selection changes, not glyph Components every frame.
-        favoriteLines = font.split(favoriteButton.getMessage().copy().withStyle(style -> style.withBold(false)), favoriteButton.getWidth() - 8);
+            ? "gui.trafficengine.patterns.remove_favorite" : "gui.trafficengine.patterns.add_favorite"));
         favoriteCaptionColor = favorite ? 0xFFFF7777 : 0xFF8DEA9D;
         favoriteButton.setSelected(favorite);
         favoriteButton.active = customEnabled ? !customPattern.isEmpty() && (favorite || PatternFavorites.canAddCustom())
-            : areaStyle==0 && lineStyle < 0 && patternId >= 0 && patternId < 318;
+            : areaStyle==0 && lineStyle < 0 && patternId >= 0 && patternId < Constants.MAX_ASPHALT_PATTERNS;
         favoriteButton.visible = customEnabled || favoriteButton.active;
         favoriteButton.setTooltip(!favoriteButton.active && customEnabled ? Tooltip.create(Component.translatable("gui.trafficengine.patterns.custom_limit")) : null);
         if (!favoriteButton.visible && getFocused()==favoriteButton) setFocused(search);
@@ -330,9 +311,7 @@ public class PaintBrushScreen extends TrafficEngineScreen {
         int px = previewX + (112 - size) / 2;
         g.fill(px, gridY + 19, px + size, gridY + 19 + size, TEColors.FIELD);
         if (customEnabled) {
-            int drawSize = size - 8;
-            for (var rect : customPattern.rectangles()) g.fill(px + 4 + rect.x() * drawSize / 16, gridY + 23 + rect.y() * drawSize / 16,
-                px + 4 + (rect.x() + rect.width()) * drawSize / 16, gridY + 23 + (rect.y() + rect.height()) * drawSize / 16, tint);
+            drawCustomPattern(g, customPattern, px + 4, gridY + 23, size - 8);
         } else if(areaPreview!=null)RoadAreaPreview.draw(g,areaPreview,px+4,gridY+23,size-8,size-8,tint);
         else if(curvePreview!=null) RoadAreaPreview.draw(g,curvePreview,px+4,gridY+23,size-8,size-8,tint);
         else if(lineStyle>=0) com.destan.trafficengine.client.gui.RoadLinePreview.straight(g,px+4,gridY+23,size-8,size-8,lineStyle,batchPainting?paintWidth:1,dashGap,linePosition,true,tint,curveSpacing,yellowCenter && batchPainting);
@@ -348,28 +327,49 @@ public class PaintBrushScreen extends TrafficEngineScreen {
     private void drawPattern(GuiGraphics g, ResourceLocation texture, int x, int y, int size, int resolution) {
         RenderSystem.enableBlend();
         g.setColor(((tint >> 16) & 255) / 255f, ((tint >> 8) & 255) / 255f, (tint & 255) / 255f, 1f);
-        // Sample whole source pixels at inventory scale to keep diagonal steps even.
-        var pose = g.pose().last().pose();
-        double pixelsPerUnit = minecraft.getWindow().getGuiScale() * pose.m00();
-        int pixelSize = (int)(size * pixelsPerUnit) / resolution * resolution;
-        if (pixelSize == 0) {
-            g.blit(texture, x, y, size, size, 0, 0, resolution, resolution, resolution, resolution);
-        } else {
-            double drawnSize = pixelSize / pixelsPerUnit;
-            double pad = (size - drawnSize) / 2;
-            double guiScale = minecraft.getWindow().getGuiScale();
-            double alignedX = Math.round((x + pad) * pixelsPerUnit + pose.m30() * guiScale);
-            double alignedY = Math.round((y + pad) * pixelsPerUnit + pose.m31() * guiScale);
-            g.pose().pushPose();
-            g.pose().translate((alignedX - pose.m30() * guiScale) / pixelsPerUnit,
-                (alignedY - pose.m31() * guiScale) / pixelsPerUnit, 0);
-            float scale = (float)(drawnSize / resolution);
-            g.pose().scale(scale, scale, 1);
+        if (pushAlignedPatternPose(g.pose(), minecraft.getWindow().getGuiScale(), x, y, size, resolution)) {
             g.blit(texture, 0, 0, resolution, resolution, 0, 0, resolution, resolution, resolution, resolution);
             g.pose().popPose();
+        } else {
+            g.blit(texture, x, y, size, size, 0, 0, resolution, resolution, resolution, resolution);
         }
         g.setColor(1f, 1f, 1f, 1f);
         RenderSystem.disableBlend();
+    }
+
+    private void drawCustomPattern(GuiGraphics g, PixelPattern pattern, int x, int y, int size) {
+        PoseStack poses = g.pose();
+        if (!pushAlignedPatternPose(poses, minecraft.getWindow().getGuiScale(), x, y, size, PixelPattern.SIZE)) {
+            poses.pushPose();
+            poses.translate(x, y, 0);
+            float scale = size / (float) PixelPattern.SIZE;
+            poses.scale(scale, scale, 1);
+        }
+        var rectangles = pattern.rectangles();
+        for (int i = 0; i < rectangles.size(); i++) {
+            var rect = rectangles.get(i);
+            g.fill(rect.x(), rect.y(), rect.x() + rect.width(), rect.y() + rect.height(), tint);
+        }
+        poses.popPose();
+    }
+
+    /** Centers the stencil and maps each source cell to a whole number of screen pixels. */
+    private static boolean pushAlignedPatternPose(PoseStack poses, double guiScale, int x, int y, int size, int resolution) {
+        var pose = poses.last().pose();
+        double pixelsPerUnit = guiScale * pose.m00();
+        int pixelsPerCell = (int) (size * pixelsPerUnit / resolution);
+        if (pixelsPerCell == 0) return false;
+
+        double drawnSize = pixelsPerCell * resolution / pixelsPerUnit;
+        double pad = (size - drawnSize) / 2;
+        long alignedX = Math.round((x + pad) * pixelsPerUnit + pose.m30() * guiScale);
+        long alignedY = Math.round((y + pad) * pixelsPerUnit + pose.m31() * guiScale);
+        poses.pushPose();
+        poses.translate((alignedX - pose.m30() * guiScale) / pixelsPerUnit,
+                (alignedY - pose.m31() * guiScale) / pixelsPerUnit, 0);
+        float scale = (float) (pixelsPerCell / pixelsPerUnit);
+        poses.scale(scale, scale, 1);
+        return true;
     }
     PaintColor paintColor() { return color; }
     int paintTint() { return tint; }
@@ -393,11 +393,7 @@ public class PaintBrushScreen extends TrafficEngineScreen {
             // Keep road marking contrast even on the amber selection border.
             g.fill(getX() + 2, getY() + 2, getX() + width - 2, getY() + height - 2, TEColors.FIELD);
             if (texture != null) drawPattern(g, texture, getX() + 4, getY() + 4, CELL - 10, pattern.textureResolution());
-            else for (var r : pattern.custom().rectangles()) {
-                int size = CELL - 10;
-                g.fill(getX() + 4 + r.x() * size / 16, getY() + 4 + r.y() * size / 16,
-                    getX() + 4 + (r.x() + r.width()) * size / 16, getY() + 4 + (r.y() + r.height()) * size / 16, tint);
-            }
+            else drawCustomPattern(g, pattern.custom(), getX() + 4, getY() + 4, CELL - 10);
         }
         @Override public void updateWidgetNarration(NarrationElementOutput output) {
             output.add(NarratedElementType.TITLE, pattern.custom().isEmpty() ? pattern.name().copy().append(" #" + pattern.displayNumber()) : pattern.name());

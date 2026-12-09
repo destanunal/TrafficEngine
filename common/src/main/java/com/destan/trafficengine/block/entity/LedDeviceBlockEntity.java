@@ -13,12 +13,14 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class LedDeviceBlockEntity extends SyncedBlockEntity implements IColorBlockEntity {
+    private static final int PIXEL_COUNT = 64;
     private int color = 0xFFFFFFFF;
     private int intervalTicks = 20;
     private String message = "";
     private String[] messageLines = {""};
     private long pixels = 0L;
-    private final int[] pixelColors = new int[64];
+    // Solid-color panels store only the existing global color in memory.
+    private int[] pixelColors;
     private boolean scrolling = false;
     private int scrollSpeed = 1;
     private boolean manualEnabled = true;
@@ -27,7 +29,6 @@ public class LedDeviceBlockEntity extends SyncedBlockEntity implements IColorBlo
 
     public LedDeviceBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.LED_DEVICE_BLOCK_ENTITY.get(), pos, state);
-        applyPixelColors(null);
     }
 
     @Override
@@ -55,7 +56,7 @@ public class LedDeviceBlockEntity extends SyncedBlockEntity implements IColorBlo
         tag.putInt("scroll_speed", scrollSpeed);
         tag.putString("message", message);
         tag.putLong("pixels", pixels);
-        tag.putIntArray("pixel_colors", pixelColors);
+        tag.putIntArray("pixel_colors", pixelColors != null ? pixelColors : getPixelColors());
         tag.putBoolean("manual_enabled", manualEnabled);
         tag.putBoolean("controller_enabled", controllerEnabled);
         tag.putInt("paint_color", paintColor.getIndex());
@@ -98,14 +99,34 @@ public class LedDeviceBlockEntity extends SyncedBlockEntity implements IColorBlo
     public void setScrolling(boolean enabled, int speed) { scrolling=enabled;scrollSpeed=Mth.clamp(speed,1,3);notifyUpdate(); }
 
     private void applyPixelColors(int[] values) {
-        for (int i = 0; i < pixelColors.length; i++) {
-            // Legacy panels have only a global color and a bit mask.
-            pixelColors[i] = 0xFF000000 | ((values != null && values.length == 64 ? values[i] : color) & 0xFFFFFF);
+        // Legacy panels have only a global color and a bit mask.
+        if (values != null && values.length == PIXEL_COUNT) {
+            int uniform = opaque(color);
+            for (int value : values) {
+                if (opaque(value) == uniform) continue;
+                int[] palette = values.clone();
+                for (int i = 0; i < palette.length; i++) palette[i] = opaque(palette[i]);
+                pixelColors = palette;
+                return;
+            }
         }
+        pixelColors = null;
     }
 
-    public int[] getPixelColors() { return pixelColors.clone(); }
-    public int getPixelColor(int index) { return pixelColors[index]; }
+    private static int opaque(int argb) {
+        return 0xFF000000 | argb;
+    }
+
+    public int[] getPixelColors() {
+        if (pixelColors != null) return pixelColors.clone();
+        int[] palette = new int[PIXEL_COUNT];
+        java.util.Arrays.fill(palette, opaque(color));
+        return palette;
+    }
+
+    public int getPixelColor(int index) {
+        return pixelColors == null ? opaque(color) : pixelColors[index];
+    }
     public int getLedColor() { return color; }
     public int getIntervalTicks() { return intervalTicks; }
     public String getMessage() { return message; }

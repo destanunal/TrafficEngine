@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","pattern":["IGI","IGI"],"key":{"I":{"item":"minecraft:iron_nugget"},"G":{"item":"minecraft:glass_pane"}},"result":{"item":"trafficengine:bus_shelter_back","count":4}}

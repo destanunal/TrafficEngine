@@ -1,6 +1,7 @@
 package com.destan.trafficengine.client.gui;
 
 import java.io.IOException;
+import com.destan.trafficengine.Constants;
 import com.destan.trafficengine.data.RoadPatternNumbers;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -10,10 +11,10 @@ import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
 
-/** Client preferences: 318 preset bits and at most 128 immutable custom stencils; no world data. */
+/** Client preferences for catalog patterns and up to 128 custom stencils. */
 public final class PatternFavorites {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final BitSet FAVORITES = new BitSet(318);
+    private static final BitSet FAVORITES = new BitSet(Constants.MAX_ASPHALT_PATTERNS);
     private static final int MAX_CUSTOM = 128;
     private static final java.util.List<com.destan.trafficengine.data.PixelPattern> CUSTOM = new java.util.ArrayList<>();
     private static boolean loaded;
@@ -25,7 +26,7 @@ public final class PatternFavorites {
     public static boolean contains(int id) {
         load();
         id = RoadPatternNumbers.canonicalId(id);
-        return id >= 0 && id < 318 && FAVORITES.get(id);
+        return RoadPatternNumbers.isVisible(id) && FAVORITES.get(id);
     }
     private static void load() {
         if (loaded) return;
@@ -53,7 +54,7 @@ public final class PatternFavorites {
             for (String token : props.getProperty("favorites", "").split(",")) {
                 try {
                     int id = RoadPatternNumbers.canonicalId(Integer.parseInt(token));
-                    if (id >= 0 && id < 318) FAVORITES.set(id);
+                    if (RoadPatternNumbers.isVisible(id)) FAVORITES.set(id);
                 } catch (NumberFormatException ignored) {}
             }
         } catch (IOException e) { LOGGER.warn("Could not read Traffic Engine favorites", e); }
@@ -61,7 +62,7 @@ public final class PatternFavorites {
     public static void toggle(int id) {
         load();
         id = RoadPatternNumbers.canonicalId(id);
-        if (id < 0 || id >= 318) return;
+        if (!RoadPatternNumbers.isVisible(id)) return;
         FAVORITES.flip(id);
         save();
     }

@@ -115,6 +115,8 @@ subprojects {
                 def parsed = new groovy.json.JsonSlurper().parseText(resource.getText('UTF-8'))
                 if (resource.path.replace('\\', '/').contains('/assets/trafficengine/models/')
                         && parsed instanceof Map && !parsed.containsKey('loader') && parsed.elements instanceof List) {
+                    // Blockbench groups record editor hierarchy; Minecraft reads the flat elements.
+                    if (parsed.groups instanceof List) parsed.remove('groups')
                     parsed.elements.each { element ->
                         if (element instanceof Map) element.remove('name')
                     }
