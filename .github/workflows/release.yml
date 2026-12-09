@@ -1,82 +1,21 @@
 name: Publish Traffic Engine
-run-name: Traffic Engine ${{ inputs.version }} - ${{ inputs.mode }} (${{ inputs.targets }})
+run-name: Traffic Engine 2.6 - publish (curseforge)
 
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Mod version (must match both source branches)
-        required: true
-        default: '1.8.2'
-        type: string
-      mode:
-        description: Build only, or build and upload
-        required: true
-        default: build
-        type: choice
-        options: [build, publish]
-      targets:
-        description: Upload destination (CurseForge works independently of Modrinth approval)
-        required: true
-        default: curseforge
-        type: choice
-        options: [curseforge, both, modrinth]
-      channel:
-        description: Release channel
-        required: true
-        default: release
-        type: choice
-        options: [release, beta, alpha]
-      changelog:
-        description: Release notes (update the heading when changing version)
-        required: true
-        type: string
-        default: |
-          # **🆕 Traffic Engine Update 1.8.2**
-
-          This update improves road signs, fixes request-button traffic-light cycles and refines lighting, poles and barriers.
-
-          ---
-
-          ## **🪧 Road Signs**
-
-          - Matching signs placed side by side now connect into larger signs with continuous outer frames.
-          - Added optional right-aligned distances.
-          - Added a center position for arrows and improved arrow sizing.
-          - Center-aligned panels are now wider, and adjacent panels of the same color can merge.
-          - Improved vertical spacing, divider clearance and consistent text sizing across rows.
-          - Fixed small two-row signs displaying undersized text and ignoring text-size increases.
-          - Added clearer road lettering and a dedicated bold font.
-
-          ---
-
-          ## **🚦 Traffic Lights & Street Lamps**
-
-          - Fixed incorrect signal transitions after pressing a request button, including single-direction crossing setups.
-          - Improved colored-light compatibility with Embeddium and platform rendering pipelines.
-          - Corrected pole alignment on small street-lamp models.
-
-          ---
-
-          ## **🚧 Poles & Barriers**
-
-          - Boom barriers can now be extended with separate arm sections to customize their length.
-          - Added Wrench-controlled base supports to the lowest vertical traffic pole.
-          - Lowered traffic-pole bases and improved their connections.
-          - Refined folded scissor-barrier models and hitboxes, removing the dark bottom plate.
-          - Fixed stripe shading on diagonal Bicycle Lane Separators.
-          - Improved boom-barrier arm appearance at different viewing distances.
+  push:
+    branches: [release/traffic-engine-2.6-curseforge]
 
 permissions:
   contents: read
 
 concurrency:
-  group: trafficengine-release-${{ inputs.version }}
+  group: trafficengine-release-2.6
   cancel-in-progress: false
 
 jobs:
   prepare:
     name: Check release settings
+    if: ${{ github.event.created }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -94,13 +33,29 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_MODE: ${{ inputs.mode }}
-          RELEASE_TARGETS: ${{ inputs.targets }}
-          RELEASE_CHANNEL: ${{ inputs.channel }}
-          RELEASE_CHANGELOG: ${{ inputs.changelog }}
-          CURSEFORGE_TOKEN: ${{ inputs.mode == 'publish' && inputs.targets != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
-          MODRINTH_TOKEN: ${{ inputs.mode == 'publish' && inputs.targets != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+          RELEASE_VERSION: 2.6
+          RELEASE_MODE: publish
+          RELEASE_TARGETS: curseforge
+          RELEASE_CHANNEL: release
+          RELEASE_CHANGELOG: |-
+            # 🆕 Traffic Engine Update 2.6
+            
+            ## 🚏 Modular Bus Stops
+            
+            - Build open or enclosed bus stops with roofs, continuous glass panels, and sliding doors that open together when paired. Remove partitions with a key and extend benches that automatically add supports as they get longer.
+            
+            ## 🎨 Road Painting
+            
+            - Two new side T-intersection patterns have been added, and the range for solid road painting has been expanded. Custom markings can now be painted over solid road colors, copied from the road, and rotated in place.
+            - Brush previews have been clarified, and improvements have been made to pattern names and the Favorites style; thin and dashed road markings are now clearer on maps and in JourneyMap.
+            
+            ## 🚧 Roadside Equipment and Performance
+            
+            - The back sides and mounting supports of road and highway markings, along with asphalt textures, have been updated. Concrete barrier selection contours have been simplified, and fragmentation in standard and wide speed bumps has been reduced.
+            - Memory usage and repetitive operations have been reduced in traffic signal controllers, LED displays, and sign rendering processes.
+            
+            and minor fixes
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: python3 -B .github/release/release.py prepare --directory "$RUNNER_TEMP/release-plan"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -162,60 +117,52 @@ jobs:
 
   publish_fabric_120:
     name: "1/4 Fabric 1.20.1"
-    if: ${{ inputs.mode == 'publish' }}
     needs: [prepare, build]
     uses: ./.github/workflows/publish-distribution.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      channel: ${{ inputs.channel }}
+      channel: release
       minecraft: '1.20.1'
       loader: fabric
       destinations: ${{ needs.prepare.outputs.publish_destinations }}
     secrets:
-      CURSEFORGE_TOKEN: ${{ inputs.targets != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
-      MODRINTH_TOKEN: ${{ inputs.targets != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
 
   publish_forge_120:
     name: "2/4 Forge 1.20.1"
-    if: ${{ inputs.mode == 'publish' }}
     needs: [prepare, publish_fabric_120]
     uses: ./.github/workflows/publish-distribution.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      channel: ${{ inputs.channel }}
+      channel: release
       minecraft: '1.20.1'
       loader: forge
       destinations: ${{ needs.prepare.outputs.publish_destinations }}
     secrets:
-      CURSEFORGE_TOKEN: ${{ inputs.targets != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
-      MODRINTH_TOKEN: ${{ inputs.targets != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
 
   publish_fabric_121:
     name: "3/4 Fabric 1.21.1"
-    if: ${{ inputs.mode == 'publish' }}
     needs: [prepare, publish_forge_120]
     uses: ./.github/workflows/publish-distribution.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      channel: ${{ inputs.channel }}
+      channel: release
       minecraft: '1.21.1'
       loader: fabric
       destinations: ${{ needs.prepare.outputs.publish_destinations }}
     secrets:
-      CURSEFORGE_TOKEN: ${{ inputs.targets != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
-      MODRINTH_TOKEN: ${{ inputs.targets != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
 
   publish_neoforge_121:
     name: "4/4 NeoForge 1.21.1"
-    if: ${{ inputs.mode == 'publish' }}
     needs: [prepare, publish_fabric_121]
     uses: ./.github/workflows/publish-distribution.yml
     with:
       version: ${{ needs.prepare.outputs.version }}
-      channel: ${{ inputs.channel }}
+      channel: release
       minecraft: '1.21.1'
       loader: neoforge
       destinations: ${{ needs.prepare.outputs.publish_destinations }}
     secrets:
-      CURSEFORGE_TOKEN: ${{ inputs.targets != 'modrinth' && secrets.CURSEFORGE_TOKEN || '' }}
-      MODRINTH_TOKEN: ${{ inputs.targets != 'curseforge' && secrets.MODRINTH_TOKEN || '' }}
+      CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
