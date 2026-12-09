@@ -1,30 +1,14 @@
 name: Update existing Traffic Engine changelogs
-run-name: Traffic Engine ${{ inputs.version }} - changelog ${{ inputs.mode }}
+run-name: Traffic Engine 2.6 - changelog update
 on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Existing release version
-        required: true
-        type: string
-      mode:
-        description: Inspect files, or update their changelog only
-        required: true
-        default: inspect
-        type: choice
-        options: [inspect, update]
-      file_ids:
-        description: Four file IDs in Fabric 1.20.1, Forge 1.20.1, Fabric 1.21.1, NeoForge 1.21.1 order
-        required: true
-        type: string
-      changelog:
-        description: Release notes (required for update)
-        required: false
-        type: string
+  push:
+    branches: [release/traffic-engine-2.6-changelog]
+
 permissions:
   contents: read
 jobs:
   update:
+    if: ${{ github.event.created }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -36,10 +20,29 @@ jobs:
       - name: Inspect or update existing file metadata
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_FILE_IDS: ${{ inputs.file_ids }}
-          CHANGELOG_MODE: ${{ inputs.mode }}
-          RELEASE_CHANGELOG: ${{ inputs.changelog }}
+          RELEASE_VERSION: '2.6'
+          RELEASE_FILE_IDS: '10170430,10170441,10170452,10170456'
+          CHANGELOG_MODE: update
+          RELEASE_CHANGELOG: |-
+            # 🆕 Traffic Engine Update 2.6
+            
+            ## 🚏 Modular Bus Stops
+            
+            - Build open or enclosed bus stops with roofs, continuous glass panels, and sliding doors that open together when paired. Remove partitions with a key and extend benches that automatically add supports as they get longer.
+            
+            ## 🎨 Road Painting
+            
+            - Added inward and outward side T-junction patterns for flat roads and slopes. Straight batch painting now covers up to 1,024 road blocks, and dashed strokes clear old markings from their gaps.
+            - Custom markings can now be painted over solid road colors, copied from the road, and rotated in place.
+            - Brush previews have been clarified, and improvements have been made to pattern names and the Favorites style; thin and dashed road markings are now clearer on maps and in JourneyMap.
+            
+            ## 🚧 Roadside Equipment and Performance
+            
+            - Refreshed Light Asphalt, Dark Asphalt, Dirty Asphalt, Damaged Asphalt, and Heavy Damaged Asphalt textures, including their painted variants.
+            - Updated the backs and mounting supports of road and highway signs. Concrete barrier selection contours have been simplified, and fragmentation in standard and wide speed bumps has been reduced.
+            - Reduced memory use and repeated work in traffic signal controllers, LED displays, sign rendering, and blueprint previews. Optimized packaged textures without changing their pixels.
+            
+            **and many more changes**
         run: |
           python3 -c 'import os,pathlib; pathlib.Path("/tmp/trafficengine-changelog.md").write_text(os.environ["RELEASE_CHANGELOG"],encoding="utf-8")'
           python3 -B .github/release/update_changelog.py "$CHANGELOG_MODE" --version "$RELEASE_VERSION" --changelog /tmp/trafficengine-changelog.md --file-ids "$RELEASE_FILE_IDS"
