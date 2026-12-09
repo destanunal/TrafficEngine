@@ -171,7 +171,7 @@ public class BrushItem extends Item {
         Level level = pContext.getLevel();
         ItemStack stack = pContext.getItemInHand();
         CompoundTag nbt = checkNbt(stack);
-        ItemData.set(stack, nbt);
+        if (!ItemData.has(stack)) ItemData.set(stack, nbt);
 
         BlockPos pos = pContext.getClickedPos();
         BlockState state = level.getBlockState(pos);
@@ -191,7 +191,7 @@ public class BrushItem extends Item {
             var custom = nbt.getBoolean("custom_road_enabled") ? com.destan.trafficengine.data.PixelPattern.of(nbt.getLongArray(ColoredBlockEntity.CUSTOM_ROAD_PATTERN)) : com.destan.trafficengine.data.PixelPattern.EMPTY;
             boolean copyCustom = player.isShiftKeyDown() && level.getBlockEntity(pos) instanceof ColoredBlockEntity colored && !colored.getCustomRoadPattern().isEmpty();
             if (!custom.isEmpty() || copyCustom) {
-                InteractionResult result = CustomRoadPainting.use(pContext, custom);
+                InteractionResult result = CustomRoadPainting.use(pContext, custom, nbt);
                 if (result != InteractionResult.PASS) return result;
             }
         }

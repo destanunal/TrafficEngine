@@ -51,6 +51,12 @@ public class ModBlocks {
     public static final RegistrySupplier<Block> CONCRETE_SLOPE = registerBlock("concrete_slope", () -> new AsphaltSlope(RoadType.CONCRETE), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> SIDEWALK = registerBlock("sidewalk", () -> new Block(BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f).sound(SoundType.STONE).requiresCorrectToolForDrops()), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> SIDEWALK_SLOPE = registerBlock("sidewalk_slope", SidewalkSlopeBlock::new, ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> BUS_SHELTER_ROOF = registerBlock("bus_shelter_roof", () -> new BusShelterBlock(BusShelterBlock.Part.ROOF), ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> BUS_SHELTER_BACK = registerBlock("bus_shelter_back", BusShelterBlock.JoiningPanel::new, ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> BUS_SHELTER_LEFT_END = registerBlock("bus_shelter_left_end", () -> new BusShelterBlock.Panel(BusShelterBlock.Part.LEFT_END), ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> BUS_SHELTER_RIGHT_END = registerBlock("bus_shelter_right_end", () -> new BusShelterBlock.Panel(BusShelterBlock.Part.RIGHT_END), ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> BUS_SHELTER_BENCH = registerBlock("bus_shelter_bench", BusShelterBlock.Bench::new, ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.BusShelterBenchItem.class);
+    public static final RegistrySupplier<Block> BUS_SHELTER_DOOR = registerBlock("bus_shelter_door", BusShelterDoorBlock::new, ModCreativeModeTab.MOD_TAB, net.minecraft.world.item.DoubleHighBlockItem.class);
     public static final RegistrySupplier<Block> SPEED_BUMP = registerBlock("speed_bump", () -> new SpeedBumpBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2.0f).requiresCorrectToolForDrops()), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> ASPHALT_SPEED_BUMP = registerColoredBlock("rubber_speed_bump", AsphaltSpeedBumpBlock::new, ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> TRAFFIC_ISLAND_BOLLARD = registerBlock("traffic_island_bollard", TrafficIslandBollardBlock::new, ModCreativeModeTab.MOD_TAB, false);

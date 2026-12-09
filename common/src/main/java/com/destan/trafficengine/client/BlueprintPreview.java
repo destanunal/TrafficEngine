@@ -5,6 +5,7 @@ import com.destan.trafficengine.block.data.EquipmentOutlineGeometry;
 import com.destan.trafficengine.util.ItemData;
 import com.mojang.blaze3d.vertex.*;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,6 +15,7 @@ import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.*;
 
 /** One cached wire mesh per state, drawn into the existing selection buffer. No render-time world reads. */
@@ -25,7 +27,7 @@ public final class BlueprintPreview {
     private static Object identity,worldIdentity;private static BlockPos anchor;private static int ticks;private static boolean placing;
     private static int placementMode;
     private static boolean dirty;private static int minX,minY,minZ,maxX,maxY,maxZ;private static long[] chunks=new long[0];private static long chunkSignature=Long.MIN_VALUE;
-    public static void clear(){identity=null;worldIdentity=null;anchor=null;ghosts=List.of();valid=new boolean[0];chunks=new long[0];dirty=false;ticks=0;MESHES.clear();}
+    public static void clear(){identity=null;worldIdentity=null;anchor=null;ghosts=List.of();valid=new boolean[0];chunks=new long[0];dirty=false;ticks=0;}
     public static void invalidate(BlockPos pos){
         if(placing&&anchor!=null&&pos.getX()>=anchor.getX()+minX&&pos.getX()<=anchor.getX()+maxX&&pos.getY()>=anchor.getY()+minY&&pos.getY()<=anchor.getY()+maxY&&pos.getZ()>=anchor.getZ()+minZ&&pos.getZ()<=anchor.getZ()+maxZ)dirty=true;
     }
@@ -67,7 +69,7 @@ public final class BlueprintPreview {
         }
     }
     private static void rebuild(CompoundTag tag){
-        ghosts=List.of();valid=new boolean[0];anchor=null;MESHES.clear();placing=tag.getBoolean("Placing");placementMode=BlueprintToolItem.mode(tag);dirty=true;chunks=new long[0];chunkSignature=Long.MIN_VALUE;
+        ghosts=List.of();valid=new boolean[0];anchor=null;placing=tag.getBoolean("Placing");placementMode=BlueprintToolItem.mode(tag);dirty=true;chunks=new long[0];chunkSignature=Long.MIN_VALUE;
         if(!placing){
             if(!tag.contains("First"))return;Minecraft mc=Minecraft.getInstance();if(mc.level==null||!mc.level.dimension().location().toString().equals(tag.getString("SelectionDimension")))return;
             BlockPos first=BlockPos.of(tag.getLong("First")),second=tag.contains("Second")?BlockPos.of(tag.getLong("Second")):first;
@@ -79,26 +81,60 @@ public final class BlueprintPreview {
         int copies=BlueprintToolItem.copies(tag);if(copies*plan.cells().size()>BlueprintPlan.MAX_TOTAL)return;
         var cells=plan.rotated(tag.getInt("Rotation")&3);Direction direction=BlueprintToolItem.direction(tag.getInt("Direction"));int spacing=BlueprintPlan.repeatStep(cells,direction,BlueprintToolItem.spacing(tag));
         List<Ghost> out=new ArrayList<>(copies*cells.size());
+        MeshCache meshes=new MeshCache();
         for(int copy=0;copy<copies;copy++)for(var cell:cells){
-            float[] mesh=MESHES.computeIfAbsent(cell.state(),BlueprintPreview::mesh);
+            float[] mesh=meshes.get(cell.state());
             out.add(new Ghost(cell.pos().relative(direction,spacing*copy),mesh));
         }
         ghosts=List.copyOf(out);valid=new boolean[out.size()];
         minX=minY=minZ=Integer.MAX_VALUE;maxX=maxY=maxZ=Integer.MIN_VALUE;
         for(Ghost g:ghosts){minX=Math.min(minX,g.relative.getX());minY=Math.min(minY,g.relative.getY());minZ=Math.min(minZ,g.relative.getZ());maxX=Math.max(maxX,g.relative.getX());maxY=Math.max(maxY,g.relative.getY());maxZ=Math.max(maxZ,g.relative.getZ());}
     }
-    private static float[] mesh(BlockState state){
-        if(EquipmentOutlineGeometry.supports(state))return EquipmentOutlineGeometry.edges(state);
-        try{return shapeEdges(state.getShape(EmptyBlockGetter.INSTANCE,BlockPos.ZERO));}
-        catch(RuntimeException unsupported){return shapeEdges(Shapes.block());}
+    // Rebuild-scoped. Different states with the same collision shape can use the same wire mesh.
+    static final class MeshCache {
+        private final Map<BlockState, float[]> states = new IdentityHashMap<>();
+        private final Map<VoxelShape, float[]> shapes = new IdentityHashMap<>();
+
+        float[] get(BlockState state) {
+            float[] cached = states.get(state);
+            if (cached != null) return cached;
+            float[] mesh;
+            if (EquipmentOutlineGeometry.supports(state)) {
+                mesh = EquipmentOutlineGeometry.edges(state);
+            } else {
+                VoxelShape shape;
+                try {
+                    shape = state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+                } catch (RuntimeException unsupported) {
+                    shape = Shapes.block();
+                }
+                mesh = shapes.computeIfAbsent(shape, BlueprintPreview::shapeEdges);
+            }
+            states.put(state, mesh);
+            return mesh;
+        }
     }
-    public static float[] geometry(BlockState state){return mesh(state);}
-    private static float[] shapeEdges(net.minecraft.world.phys.shapes.VoxelShape shape){
-        List<float[]> edges=new ArrayList<>();shape.forAllEdges((x,y,z,a,b,c)->{
-            if(edges.size()>=64)return;double dx=a-x,dy=b-y,dz=c-z,length=Math.sqrt(dx*dx+dy*dy+dz*dz);if(length==0)return;
-            edges.add(new float[]{(float)x,(float)y,(float)z,(float)a,(float)b,(float)c,(float)(dx/length),(float)(dy/length),(float)(dz/length)});
-        });float[] mesh=new float[edges.size()*9];for(int i=0;i<edges.size();i++)System.arraycopy(edges.get(i),0,mesh,i*9,9);return mesh;
+
+    private static float[] shapeEdges(VoxelShape shape) {
+        FloatArrayList mesh = new FloatArrayList();
+        shape.forAllEdges((x, y, z, endX, endY, endZ) -> {
+            if (mesh.size() >= 64 * 9) return;
+            double dx = endX - x, dy = endY - y, dz = endZ - z;
+            double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (length == 0) return;
+            mesh.add((float) x);
+            mesh.add((float) y);
+            mesh.add((float) z);
+            mesh.add((float) endX);
+            mesh.add((float) endY);
+            mesh.add((float) endZ);
+            mesh.add((float) (dx / length));
+            mesh.add((float) (dy / length));
+            mesh.add((float) (dz / length));
+        });
+        return mesh.toFloatArray();
     }
+
     public static void render(PoseStack pose,VertexConsumer lines,double cameraX,double cameraY,double cameraZ){
         if(anchor==null||ghosts.isEmpty()||Minecraft.getInstance().screen!=null)return;
         var matrix=pose.last();double x=anchor.getX()-cameraX,y=anchor.getY()-cameraY,z=anchor.getZ()-cameraZ;

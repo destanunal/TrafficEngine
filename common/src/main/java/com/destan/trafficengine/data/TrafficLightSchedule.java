@@ -11,6 +11,7 @@ import com.destan.trafficengine.data.NbtSerializable;
 import com.destan.trafficengine.block.data.TrafficLightColor;
 import com.destan.trafficengine.block.data.TrafficLightTrigger;
 import com.destan.trafficengine.util.OrderedArrayList;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -34,6 +35,12 @@ public class TrafficLightSchedule implements NbtSerializable {
     public static final int MAX_RED_YELLOW_SECONDS = 10;
     public static final int MIN_PHASE_ID = 1;
     public static final int MAX_PHASE_ID = 100;
+    private static final List<TrafficLightColor> RED = List.of(TrafficLightColor.RED);
+    private static final List<TrafficLightColor> YELLOW = List.of(TrafficLightColor.YELLOW);
+    private static final List<TrafficLightColor> GREEN = List.of(TrafficLightColor.GREEN);
+    private static final List<TrafficLightColor> RED_YELLOW = List.of(TrafficLightColor.RED, TrafficLightColor.YELLOW);
+    private static final int MAX_REUSED_CYCLE_ENTRIES = 256;
+    private static final ThreadLocal<Int2IntOpenHashMap> CYCLE_TOTALS = ThreadLocal.withInitial(Int2IntOpenHashMap::new);
 
     public static boolean isValidPhaseId(int id) {
         return id >= MIN_PHASE_ID && id <= MAX_PHASE_ID;
@@ -239,17 +246,16 @@ public class TrafficLightSchedule implements NbtSerializable {
 
         if (!pedestrianOrBike) {
             if (sinceGreenStarted < ownGreen) {
-                return new PhaseState(List.of(TrafficLightColor.GREEN), ownGreen, ownGreen - sinceGreenStarted);
+                return new PhaseState(GREEN, ownGreen, ownGreen - sinceGreenStarted);
             }
             if (sinceGreenStarted < yellowEnd) {
-                return new PhaseState(List.of(TrafficLightColor.YELLOW), redYellowTicks, yellowEnd - sinceGreenStarted);
+                return new PhaseState(YELLOW, redYellowTicks, yellowEnd - sinceGreenStarted);
             }
             if (sinceGreenStarted < incomingYellowStart) {
-                return new PhaseState(List.of(TrafficLightColor.RED), incomingYellowStart - yellowEnd,
+                return new PhaseState(RED, incomingYellowStart - yellowEnd,
                     incomingYellowStart - sinceGreenStarted);
             }
-            return new PhaseState(redYellowBeforeGreen
-                ? List.of(TrafficLightColor.RED, TrafficLightColor.YELLOW) : List.of(TrafficLightColor.YELLOW),
+            return new PhaseState(redYellowBeforeGreen ? RED_YELLOW : YELLOW,
                 getIncomingTransitionTicks(), cycle - sinceGreenStarted);
         }
 
@@ -259,7 +265,7 @@ public class TrafficLightSchedule implements NbtSerializable {
         int crossingGreenEnd = incomingYellowStart - PEDESTRIAN_RED_BEFORE_VEHICLE_TRANSITION_TICKS;
         int pedestrianGreen = crossingGreenEnd - crossingGreenStart;
         if (pedestrianGreen <= 0) {
-            return new PhaseState(List.of(TrafficLightColor.RED), cycle, cycle - sinceGreenStarted);
+            return new PhaseState(RED, cycle, cycle - sinceGreenStarted);
         }
         int pedestrianRed = cycle - pedestrianGreen;
         boolean green = sinceGreenStarted >= crossingGreenStart && sinceGreenStarted < crossingGreenEnd;
@@ -267,7 +273,7 @@ public class TrafficLightSchedule implements NbtSerializable {
             : sinceGreenStarted >= crossingGreenEnd
                 ? cycle - sinceGreenStarted + crossingGreenStart
                 : crossingGreenStart - sinceGreenStarted;
-        return new PhaseState(List.of(green ? TrafficLightColor.GREEN : TrafficLightColor.RED),
+        return new PhaseState(green ? GREEN : RED,
             green ? pedestrianGreen : pedestrianRed, remaining);
     }
 
@@ -278,21 +284,18 @@ public class TrafficLightSchedule implements NbtSerializable {
         int cycle = getSequentialCycleTicks();
         if (cycle <= 0) return null;
 
-        PhaseState first = combinedCrossingState(vehicleIds, elapsedTicks, cycle);
-        if (first == null) return new PhaseState(List.of(TrafficLightColor.RED), cycle, cycle);
-        boolean initiallyGreen = first.colors().contains(TrafficLightColor.GREEN);
+        PhaseState current = combinedCrossingState(vehicleIds, elapsedTicks, cycle);
+        if (current == null) return new PhaseState(RED, cycle, cycle);
+        boolean initiallyGreen = current.colors().contains(TrafficLightColor.GREEN);
         int elapsed = 0;
         while (elapsed < cycle) {
-            PhaseState current = combinedCrossingState(vehicleIds, elapsedTicks + elapsed, cycle);
-            if (current == null) return new PhaseState(List.of(TrafficLightColor.RED), cycle, cycle - elapsed);
             elapsed += Math.max(1, current.remainingTicks());
             if (elapsed >= cycle) break;
-            PhaseState next = combinedCrossingState(vehicleIds, elapsedTicks + elapsed, cycle);
-            if (next == null || next.colors().contains(TrafficLightColor.GREEN) != initiallyGreen) break;
+            current = combinedCrossingState(vehicleIds, elapsedTicks + elapsed, cycle);
+            if (current == null || current.colors().contains(TrafficLightColor.GREEN) != initiallyGreen) break;
         }
         int remaining = Math.min(elapsed, cycle);
-        return new PhaseState(List.of(initiallyGreen ? TrafficLightColor.GREEN : TrafficLightColor.RED),
-            remaining, remaining);
+        return new PhaseState(initiallyGreen ? GREEN : RED, remaining, remaining);
     }
 
     private PhaseState combinedCrossingState(Collection<Integer> vehicleIds, long elapsedTicks, int cycle) {
@@ -304,8 +307,7 @@ public class TrafficLightSchedule implements NbtSerializable {
             allSafe &= state.colors().contains(TrafficLightColor.GREEN);
             nextIndividualChange = Math.min(nextIndividualChange, Math.max(1, state.remainingTicks()));
         }
-        return new PhaseState(List.of(allSafe ? TrafficLightColor.GREEN : TrafficLightColor.RED),
-            nextIndividualChange, nextIndividualChange);
+        return new PhaseState(allSafe ? GREEN : RED, nextIndividualChange, nextIndividualChange);
     }
 
     /** Older schedules stored a delay before each color change. Convert them to color durations. */
@@ -373,9 +375,19 @@ public class TrafficLightSchedule implements NbtSerializable {
     }
 
     public int getLongestCycleTicks() {
-        Map<Integer, Integer> totals = new LinkedHashMap<>();
-        for (TrafficLightScheduleEntryData entry : entries) totals.merge(entry.getPhaseId(), entry.getDurationTicks(), Integer::sum);
-        return totals.values().stream().mapToInt(Integer::intValue).max().orElse(0);
+        if (entries.isEmpty()) return 0;
+        // Large imported schedules can use a temporary map without growing the retained scratch space.
+        Int2IntOpenHashMap totals = entries.size() <= MAX_REUSED_CYCLE_ENTRIES
+                ? CYCLE_TOTALS.get() : new Int2IntOpenHashMap();
+        totals.clear();
+        for (int i = 0; i < entries.size(); i++) {
+            TrafficLightScheduleEntryData entry = entries.get(i);
+            totals.addTo(entry.getPhaseId(), entry.getDurationTicks());
+        }
+        int longest = Integer.MIN_VALUE;
+        var durations = totals.values().iterator();
+        while (durations.hasNext()) longest = Math.max(longest, durations.nextInt());
+        return longest;
     }
 
     public int getTotalDurationTicks() {

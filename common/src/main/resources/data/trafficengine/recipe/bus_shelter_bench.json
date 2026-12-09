@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","category":"building","pattern":["SSS","I I"],"key":{"I":{"item":"minecraft:iron_nugget"},"S":{"item":"minecraft:spruce_slab"}},"result":{"id":"trafficengine:bus_shelter_bench","count":2}}

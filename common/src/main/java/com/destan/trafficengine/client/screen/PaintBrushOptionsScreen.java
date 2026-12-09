@@ -174,7 +174,7 @@ public class PaintBrushOptionsScreen extends ScaledTrafficEngineScreen {
     }
 
     private int previewHeight() {
-        return parent.batchPainting && parent.paintWidth > 1 ? 94 : 46;
+        return hasSpacing() ? 94 : 46;
     }
 
     private int positionY() {

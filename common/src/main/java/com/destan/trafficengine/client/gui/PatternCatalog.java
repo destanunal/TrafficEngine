@@ -3,6 +3,7 @@ package com.destan.trafficengine.client.gui;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import com.destan.trafficengine.Constants;
 import com.destan.trafficengine.TrafficEngine;
 import com.destan.trafficengine.data.RoadPatternNumbers;
 import net.minecraft.client.resources.language.I18n;
@@ -11,6 +12,8 @@ import net.minecraft.resources.ResourceLocation;
 
 /** Client-only choices and captions. Persistent IDs stay stable across catalogue changes. */
 public final class PatternCatalog {
+    private static final List<Pattern> ENTRIES = create();
+
     public enum Category {
         ALL, LINES, ARROWS, LETTERS, NUMBERS, SYMBOLS, FAVORITES;
         public Component title() { return Component.translatable("gui.trafficengine.patterns.category." + name().toLowerCase(Locale.ROOT)); }
@@ -49,31 +52,30 @@ public final class PatternCatalog {
     public static Pattern custom(int index, com.destan.trafficengine.data.PixelPattern pattern) {
         return new Pattern(-index - 1, Category.FAVORITES, pattern);
     }
-    public static List<Pattern> all() { return create(); }
+    public static List<Pattern> all() { return ENTRIES; }
     private PatternCatalog() {}
     private static List<Pattern> create() {
-        List<Pattern> entries = new ArrayList<>();
-        entries.add(new Pattern(0, Category.SYMBOLS));
-        for (int id = 1; id <= 314; id++) {
-            if (!RoadPatternNumbers.isVisible(id)) continue;
+        List<Pattern> entries = new ArrayList<>(RoadPatternNumbers.visibleCount());
+        for (int number = 0; number < RoadPatternNumbers.visibleCount(); number++) {
+            int id = RoadPatternNumbers.idAt(number);
             entries.add(new Pattern(id, category(id)));
-            if (id == 1) entries.add(new Pattern(RoadPatternNumbers.NARROW_STRAIGHT_ID, Category.LINES));
-            if (id == 246) entries.add(new Pattern(317, Category.ARROWS));
-            if (id == 299) entries.add(new Pattern(315, Category.SYMBOLS));
         }
         return List.copyOf(entries);
     }
     private static Category category(int id) {
         // IDs 181-242 are wide road bends, junctions and hatching, not arrows.
-        if (id <= 242 || id == 259 || id == 260) return Category.LINES;
+        if (id == 0) return Category.SYMBOLS;
+        if (id <= 242 || id == 259 || id == 260 || id == RoadPatternNumbers.NARROW_STRAIGHT_ID
+                || id == RoadPatternNumbers.INWARD_SIDE_T_ID || id == RoadPatternNumbers.OUTWARD_SIDE_T_ID)
+            return Category.LINES;
+        if (id == 317) return Category.ARROWS;
         if (id <= 258) return Category.ARROWS;
         if (id <= 286) return Category.LETTERS;
         if (id <= 296) return Category.NUMBERS;
         return Category.SYMBOLS;
     }
     public static Pattern byId(int id) {
-        if (id < 0 || id > 317) return null;
-        return new Pattern(id, id == 0 ? Category.SYMBOLS : id == RoadPatternNumbers.NARROW_STRAIGHT_ID ? Category.LINES
-            : id == 317 ? Category.ARROWS : category(id));
+        if (id < 0 || id >= Constants.MAX_ASPHALT_PATTERNS) return null;
+        return new Pattern(id, category(id));
     }
 }

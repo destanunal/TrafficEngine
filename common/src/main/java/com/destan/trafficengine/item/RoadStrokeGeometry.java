@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Clips one straight stroke to road cells; diagonal lines never use repeated corner pieces. */
 public final class RoadStrokeGeometry {
@@ -28,11 +29,17 @@ public final class RoadStrokeGeometry {
 
     static RoadPaintPlan.Markings markings(RoadPaintPlan.Cell start, RoadPaintPlan.Cell end,
             int width, int style, int dashGap, int position, int spacing, boolean yellowCenter) {
+        return markings(start, end, width, style, dashGap, position, spacing, yellowCenter, null);
+    }
+
+    static RoadPaintPlan.Markings markings(RoadPaintPlan.Cell start, RoadPaintPlan.Cell end,
+            int width, int style, int dashGap, int position, int spacing, boolean yellowCenter,
+            Set<RoadPaintPlan.Cell> dashCoverage) {
         long dx=(long)end.x()-start.x(),dz=(long)end.z()-start.z();
-        if(start.y()!=end.y() || Math.max(Math.abs(dx),Math.abs(dz))>RoadPaintPlan.MAX_DISTANCE
-                || width<1 || width>RoadPaintPlan.MAX_WIDTH || style<0 || style>3 || dx==0 && dz==0)return RoadPaintPlan.Markings.EMPTY;
-        // Keep dash phase stable while left/right follows the direction in which the player paints.
-        boolean reversed=start.x()>end.x() || start.x()==end.x() && start.z()>end.z();
+        if(start.y()!=end.y() || !RoadPaintPlan.withinStraightRange(start,end)
+                || width<1 || width>RoadPaintPlan.MAX_WIDTH || style<0 || style>3)return RoadPaintPlan.Markings.EMPTY;
+        // Dashes start at the first click, even when the stroke runs toward decreasing coordinates.
+        boolean reversed=style!=1 && (start.x()>end.x() || start.x()==end.x() && start.z()>end.z());
         if(reversed) {
             var swap=start;start=end;end=swap;dx=-dx;dz=-dz;
         }
@@ -49,6 +56,9 @@ public final class RoadStrokeGeometry {
             var rowPieces = center != null && row == width / 2 ? center : pieces;
             double offset=RoadPaintPlan.rowOffset(row,width,spacing)+band+side;
             if(style==1) {
+                if (dashCoverage != null && !appendPolygon(null, dashCoverage, start.y(),
+                        stripPolygon(x,z,tx,tz,nx,nz,-0.5,length+0.5,offset,thickness), true, 384))
+                    return RoadPaintPlan.Markings.EMPTY;
                 // Every dash is two blocks along the actual road angle. Do not shorten the final dash.
                 int gap=dashGap==4?4:2;
                 for(double distance=-0.5;distance+2<=length+0.5+1e-8;distance+=2+gap)
@@ -69,11 +79,15 @@ public final class RoadStrokeGeometry {
 
     private static boolean strip(Map<RoadPaintPlan.Cell,List<Float>> output,int y,double x,double z,
             double tx,double tz,double nx,double nz,double from,double to,double offset,double width) {
-        List<Point> polygon=List.of(new Point(x+tx*from+nx*(offset+width/2),z+tz*from+nz*(offset+width/2)),
+        return appendPolygon(output,y,stripPolygon(x,z,tx,tz,nx,nz,from,to,offset,width),true);
+    }
+
+    private static List<Point> stripPolygon(double x,double z,double tx,double tz,double nx,double nz,
+            double from,double to,double offset,double width) {
+        return List.of(new Point(x+tx*from+nx*(offset+width/2),z+tz*from+nz*(offset+width/2)),
             new Point(x+tx*to+nx*(offset+width/2),z+tz*to+nz*(offset+width/2)),
             new Point(x+tx*to+nx*(offset-width/2),z+tz*to+nz*(offset-width/2)),
             new Point(x+tx*from+nx*(offset-width/2),z+tz*from+nz*(offset-width/2)));
-        return appendPolygon(output,y,polygon,true);
     }
     static Map<RoadPaintPlan.Cell,float[]> pack(Map<RoadPaintPlan.Cell,List<Float>> pieces) {
         Map<RoadPaintPlan.Cell,float[]> result=new LinkedHashMap<>();
@@ -84,22 +98,49 @@ public final class RoadStrokeGeometry {
         return appendPolygon(output,y,polygon,compact,384);
     }
     static boolean appendPolygon(Map<RoadPaintPlan.Cell,List<Float>> output,int y,List<Point> polygon,boolean compact,int vertexLimit) {
+        return appendPolygon(output,null,y,polygon,compact,vertexLimit);
+    }
+
+    private static boolean appendPolygon(Map<RoadPaintPlan.Cell,List<Float>> output,Set<RoadPaintPlan.Cell> coverage,
+            int y,List<Point> polygon,boolean compact,int vertexLimit) {
         if(polygon.size()<3 || Math.abs(area(polygon))<1e-9)return true;
-        int minX=(int)Math.floor(polygon.stream().mapToDouble(Point::x).min().orElseThrow());
-        int maxX=(int)Math.floor(polygon.stream().mapToDouble(Point::x).max().orElseThrow());
-        int minZ=(int)Math.floor(polygon.stream().mapToDouble(Point::z).min().orElseThrow());
-        int maxZ=(int)Math.floor(polygon.stream().mapToDouble(Point::z).max().orElseThrow());
-        for(int cx=minX;cx<=maxX;cx++)for(int cz=minZ;cz<=maxZ;cz++) {
-            List<Point> clipped=clip(clip(clip(clip(polygon,0,cx,true),0,cx+1,false),1,cz,true),1,cz+1,false);
-            if(clipped.size()<3 || Math.abs(area(clipped))<1e-9)continue;
-            if(area(clipped)>0)Collections.reverse(clipped);
-            List<Float> vertices=output.computeIfAbsent(new RoadPaintPlan.Cell(cx,y,cz),unused->new ArrayList<>());
-            for(int i=1;i<clipped.size()-1;i+=compact?2:1) {
-                point(vertices,clipped.get(0),cx,cz);point(vertices,clipped.get(i),cx,cz);
-                point(vertices,clipped.get(i+1),cx,cz);
-                point(vertices,clipped.get(compact?Math.min(i+2,clipped.size()-1):i+1),cx,cz);
+        double minX=polygon.get(0).x, maxX=minX;
+        for (int i=1;i<polygon.size();i++) {
+            double x=polygon.get(i).x;
+            minX=Math.min(minX,x);
+            maxX=Math.max(maxX,x);
+        }
+        // A diagonal stripe crosses only a few Z cells per X column.
+        int lastX = (int) Math.floor(maxX);
+        for(int cx=(int)Math.floor(minX);cx<=lastX;cx++) {
+            var column=clip(clip(polygon,0,cx,true),0,cx+1,false);
+            if(column.size()<3)continue;
+            double minZ=column.get(0).z, maxZ=minZ;
+            for (int i=1;i<column.size();i++) {
+                double z=column.get(i).z;
+                minZ=Math.min(minZ,z);
+                maxZ=Math.max(maxZ,z);
             }
-            if(output.size()>RoadPaintPlan.MAX_CELLS || vertices.size()>vertexLimit)return false;
+            int lastZ = (int) Math.floor(maxZ);
+            for(int cz=(int)Math.floor(minZ);cz<=lastZ;cz++) {
+                var clipped=clip(clip(column,1,cz,true),1,cz+1,false);
+                double signedArea=area(clipped);
+                if(Math.abs(signedArea)<1e-9)continue;
+                var cell=new RoadPaintPlan.Cell(cx,y,cz);
+                if (coverage != null) {
+                    coverage.add(cell);
+                    if (coverage.size()>RoadPaintPlan.MAX_CELLS) return false;
+                    continue;
+                }
+                if(signedArea>0)Collections.reverse(clipped);
+                List<Float> vertices=output.computeIfAbsent(cell,unused->new ArrayList<>());
+                for(int i=1;i<clipped.size()-1;i+=compact?2:1) {
+                    point(vertices,clipped.get(0),cx,cz);point(vertices,clipped.get(i),cx,cz);
+                    point(vertices,clipped.get(i+1),cx,cz);
+                    point(vertices,clipped.get(compact?Math.min(i+2,clipped.size()-1):i+1),cx,cz);
+                }
+                if(output.size()>RoadPaintPlan.MAX_CELLS || vertices.size()>vertexLimit)return false;
+            }
         }
         return true;
     }

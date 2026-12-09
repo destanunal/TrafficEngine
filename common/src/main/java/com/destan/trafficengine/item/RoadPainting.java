@@ -2,7 +2,10 @@ package com.destan.trafficengine.item;
 import com.destan.trafficengine.util.ItemData;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import com.destan.trafficengine.block.AsphaltBlock;
 import com.destan.trafficengine.block.AsphaltSlope;
 import com.destan.trafficengine.block.ConnectedRoadBlock;
@@ -39,6 +42,7 @@ public final class RoadPainting {
     public static final String YELLOW_CENTER = "yellow_center";
     private static final String PATH_POINTS = "road_path_points";
     private static final String PATH_VERSION = "road_path_selection_version";
+    private static final float[] EMPTY_STROKE = new float[0];
     private static final String CORNERS = "road_area_corners";
     private RoadPainting() {}
     public static boolean isRoad(BlockState state) {
@@ -163,17 +167,20 @@ public final class RoadPainting {
         int spacing = RoadPaintPlan.normalizeCurveSpacing(tag.getInt(CURVE_SPACING));
         var first=new RoadPaintPlan.Cell(start.getX(),start.getY(),start.getZ());
         var last=new RoadPaintPlan.Cell(clicked.getX(),clicked.getY(),clicked.getZ());
-        List<RoadPaintPlan.Cell> route = batch && path==0 ? RoadPaintPlan.between(first,last,width) : List.of(last);
+        int style = style(brush), dashGap = dashGap(brush), position = position(brush);
+        boolean straightStroke = batch && path == 0 && style >= 0 && !start.equals(clicked);
+        if (straightStroke && !RoadPaintPlan.withinStraightRange(first, last)) return straightLimit(player);
+        List<RoadPaintPlan.Cell> route = batch && path==0 && !straightStroke
+                ? RoadPaintPlan.between(first,last,width) : List.of(last);
         if (!area && path == 0 && route.isEmpty()) return fail(player,"too_long");
         // A multi-block stroke follows the selected route. Single-block automatic
         // markings, handled by prepare(), adapt to neighbours instead.
         boolean stroke=area ? areaStyle(brush)!=RoadAreaGeometry.FILL
-            : batch && style(brush)>=0 && (path>0 || !start.equals(clicked));
+            : straightStroke || path>0;
         var flatEnd=new RoadPaintPlan.Cell(clicked.getX(),start.getY(),clicked.getZ());
         var areaPlan=area?RoadAreaGeometry.between(corners,areaShape(brush),areaStyle(brush)):null;
         if(area && areaPlan.isEmpty())return fail(player,"area_invalid");
         var roadEdges=path>0?edgeSurface(level,start):null;
-        int style = style(brush), dashGap = dashGap(brush), position = position(brush);
         boolean yellowCenter = !area && stroke && tag.getBoolean(YELLOW_CENTER) && RoadPaintPlan.hasCenterRow(width);
         RoadCurveGeometry.End startJoin = null, endJoin = null;
         if (path == RoadCurveGeometry.CURVE) {
@@ -182,33 +189,40 @@ public final class RoadPainting {
             endJoin = RoadMarkingMesh.curveEnd(level, last, middle, width, spacing, style);
         }
         var alignedPath = path > 0 ? RoadCurveGeometry.prepare(pathPoints, path, roadEdges, startJoin, endJoin) : null;
+        Set<RoadPaintPlan.Cell> straightDashCoverage = straightStroke && style == 1 ? new LinkedHashSet<>() : null;
         var markings = !area && stroke
                 ? path > 0 ? RoadCurveGeometry.markings(alignedPath,width,style,dashGap,spacing,yellowCenter)
-                    : RoadStrokeGeometry.markings(first,flatEnd,width,style,dashGap,position,spacing,yellowCenter)
+                    : RoadStrokeGeometry.markings(first,flatEnd,width,style,dashGap,position,spacing,yellowCenter,straightDashCoverage)
                 : RoadPaintPlan.Markings.EMPTY;
+        if (straightStroke && markings == RoadPaintPlan.Markings.EMPTY) return straightLimit(player);
         var geometry = area ? areaPlan.geometry() : markings.worldGeometry();
         if ((path > 0 || yellowCenter) && geometry.isEmpty()) return fail(player,"path_invalid");
         // Include dash gaps so repainting a solid line clears the spaces too.
-        var coverage = !area && stroke && style == 1
-                ? path > 0 ? RoadCurveGeometry.between(alignedPath,width,3,dashGap,spacing)
-                    : RoadStrokeGeometry.markings(first,flatEnd,width,3,dashGap,position,spacing,false).sides()
-                : geometry;
         PaintColor brushColor = BrushItem.getColor(brush);
-        List<RoadPaintPlan.Cell> cells = area?areaPlan.coverage():stroke?List.copyOf(coverage.keySet()):route;
+        Collection<RoadPaintPlan.Cell> cells;
+        if (area) cells = areaPlan.coverage();
+        else if (straightDashCoverage != null) cells = straightDashCoverage;
+        else if (path > 0 && style == 1) cells = RoadCurveGeometry.between(alignedPath,width,3,dashGap,spacing).keySet();
+        else cells = stroke ? geometry.keySet() : route;
         if (cells.isEmpty()) return fail(player, "too_long");
         Direction orientation = area ? Direction.NORTH : start.equals(clicked) ? player.getDirection()
             : Math.abs(clicked.getX() - start.getX()) > Math.abs(clicked.getZ() - start.getZ())
                 ? clicked.getX() > start.getX() ? Direction.EAST : Direction.WEST
                 : clicked.getZ() > start.getZ() ? Direction.SOUTH : Direction.NORTH;
         List<Change> changes = new ArrayList<>();
+        int maxDistance = straightStroke ? RoadPaintPlan.MAX_STRAIGHT_DISTANCE : RoadPaintPlan.MAX_DISTANCE;
         for (var cell : cells) {
             if(roadEdges!=null && roadEdges.at(cell.x(),cell.z())!=RoadEdgeAlignment.ROAD)return fail(player,"needs_road");
-            BlockPos pos = batch ? surface(level,cell,first,last) : new BlockPos(cell.x(), cell.y(), cell.z());
-            if (pos == null) return fail(player,"needs_road");
+            BlockPos pos = batch ? surface(level,cell,first,last,maxDistance) : new BlockPos(cell.x(), cell.y(), cell.z());
+            if (pos == null) return fail(player, straightStroke && !level.hasChunk(cell.x() >> 4, cell.z() >> 4) ? "blocked" : "needs_road");
             if (!level.isLoaded(pos) || !level.mayInteract(player, pos)
                     || !player.mayUseItemAt(pos, Direction.UP, brush)) return fail(player, "blocked");
             PaintColor color = markings.center().containsKey(cell) ? PaintColor.YELLOW : brushColor;
-            Change change = prepare(level, pos, brush, orientation,stroke?geometry.getOrDefault(cell,new float[0]):null,color);
+            float[] vertices = stroke ? geometry.getOrDefault(cell, EMPTY_STROKE) : null;
+            // An already bare gap needs no painted block entity or update.
+            if (straightDashCoverage != null && vertices.length == 0 && level.getBlockState(pos).getBlock() instanceof AsphaltBlock)
+                continue;
+            Change change = prepare(level, pos, brush, orientation,vertices,color);
             if (change == null) return fail(player, "needs_road");
             if (!same(level, change)) changes.add(change);
         }
@@ -291,13 +305,13 @@ public final class RoadPainting {
         }
         if (slope) state = state.setValue(PaintedAsphaltSlope.LAYERS, old.getValue(PaintedAsphaltSlope.LAYERS))
             .setValue(PaintedAsphaltSlope.WATERLOGGED,old.getValue(PaintedAsphaltSlope.WATERLOGGED));
-        return new Change(pos, state, base, marking,stroke==null?new float[0]:stroke,dashGap(brush),automaticPosition);
+        return new Change(pos, state, base, marking,stroke==null?EMPTY_STROKE:stroke,dashGap(brush),automaticPosition);
     }
     private static boolean isSlope(BlockState state) {
         return state.getBlock() instanceof AsphaltSlope || state.getBlock() instanceof PaintedAsphaltSlope;
     }
-    private static BlockPos surface(Level level, RoadPaintPlan.Cell cell, RoadPaintPlan.Cell first, RoadPaintPlan.Cell last) {
-        Integer height=RoadPaintSurface.height(cell,first,last,y -> {
+    private static BlockPos surface(Level level, RoadPaintPlan.Cell cell, RoadPaintPlan.Cell first, RoadPaintPlan.Cell last, int maxDistance) {
+        Integer height=RoadPaintSurface.height(cell,first,last,maxDistance,y -> {
             BlockPos pos=new BlockPos(cell.x(),y,cell.z());
             if (y<level.getMinBuildHeight() || y>=level.getMaxBuildHeight() || !level.isLoaded(pos)) return false;
             if (!isRoad(level.getBlockState(pos))) return false;
@@ -345,11 +359,18 @@ public final class RoadPainting {
     private static boolean same(Level level, Change change) {
         return level.getBlockState(change.pos).equals(change.state)
             && level.getBlockEntity(change.pos) instanceof ColoredBlockEntity colored
+            && colored.getCustomRoadPattern().isEmpty()
             && colored.getColor() == change.base && colored.getMarkingColor() == change.marking
             && java.util.Arrays.equals(colored.getStrokeVertices(),change.stroke)
             && colored.getRoadDashGap() == change.dashGap
             && colored.getAutomaticLinePosition() == change.automaticPosition;
     }
+    private static InteractionResult straightLimit(Player player) {
+        player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush.straight_too_long",
+                RoadPaintPlan.MAX_STRAIGHT_DISTANCE, RoadPaintPlan.MAX_CELLS), true);
+        return InteractionResult.FAIL;
+    }
+
     private static InteractionResult fail(Player player, String reason) {
         player.displayClientMessage(Component.translatable("item.trafficengine.paint_brush." + reason), true);
         return InteractionResult.FAIL;

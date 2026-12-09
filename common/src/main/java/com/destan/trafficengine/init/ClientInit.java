@@ -109,6 +109,10 @@ public class ClientInit {
                     ModBlocks.HORIZONTAL_TRAFFIC_LIGHT.get()
             );
             RenderTypeRegistry.register(RenderType.translucent(), 
+                ModBlocks.BUS_SHELTER_BACK.get(),
+                ModBlocks.BUS_SHELTER_LEFT_END.get(),
+                ModBlocks.BUS_SHELTER_RIGHT_END.get(),
+                ModBlocks.BUS_SHELTER_DOOR.get(),
                 ModBlocks.ROAD_SALT.get()
             );
             RenderTypeRegistry.register(RenderType.cutout(), ModBlocks.COLORED_BLOCKS.stream().filter(x -> x.getId().toString().contains("pattern")).map(RegistrySupplier::get).toArray(Block[]::new));

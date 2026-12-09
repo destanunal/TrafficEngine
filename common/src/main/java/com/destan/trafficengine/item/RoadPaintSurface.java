@@ -8,9 +8,14 @@ public final class RoadPaintSurface {
 
     public static Integer height(RoadPaintPlan.Cell cell, RoadPaintPlan.Cell start,
             RoadPaintPlan.Cell end, IntPredicate isSurface) {
+        return height(cell, start, end, RoadPaintPlan.MAX_DISTANCE, isSurface);
+    }
+
+    static Integer height(RoadPaintPlan.Cell cell, RoadPaintPlan.Cell start,
+            RoadPaintPlan.Cell end, int maxDistance, IntPredicate isSurface) {
         long dx = (long) end.x() - start.x(), dz = (long) end.z() - start.z();
         long dy = (long) end.y() - start.y();
-        if (Math.abs(dy) > 64 || Math.max(Math.abs(dx), Math.abs(dz)) > RoadPaintPlan.MAX_DISTANCE) return null;
+        if (Math.abs(dy) > 64 || Math.max(Math.abs(dx), Math.abs(dz)) > maxDistance) return null;
         double lengthSquared = (double) dx * dx + (double) dz * dz;
         double progress = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1,
                 (((double) cell.x() - start.x()) * dx + ((double) cell.z() - start.z()) * dz) / lengthSquared));

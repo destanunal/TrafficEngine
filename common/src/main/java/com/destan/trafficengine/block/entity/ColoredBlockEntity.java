@@ -4,17 +4,19 @@ import com.destan.trafficengine.block.entity.SyncedBlockEntity;
 import com.destan.trafficengine.block.data.IColorBlockEntity;
 import com.destan.trafficengine.block.data.RoadBlock;
 import com.destan.trafficengine.data.PaintColor;
+import com.destan.trafficengine.data.PixelPattern;
 import com.destan.trafficengine.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlockEntity {
 
     // Properties
-    private com.destan.trafficengine.data.PixelPattern customRoadPattern = com.destan.trafficengine.data.PixelPattern.EMPTY;
+    private PixelPattern customRoadPattern = PixelPattern.EMPTY;
     public static final String CUSTOM_ROAD_PATTERN = "custom_road_pattern";
     protected PaintColor color = PaintColor.NONE;
     // Road blocks use a second tint for their painted marking. Keeping this
@@ -35,7 +37,7 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         setStrokeVertices(vertices,dashGap,-1);
     }
     public void setStrokeVertices(float[] vertices,int dashGap,int automaticPosition) {
-        customRoadPattern = com.destan.trafficengine.data.PixelPattern.EMPTY;
+        customRoadPattern = PixelPattern.EMPTY;
         roadDashGap=dashGap==4?4:2;
         automaticLinePosition=Math.max(-1,Math.min(2,automaticPosition));
         strokeVertices = vertices.length == 0 ? EMPTY_STROKE : vertices.clone();
@@ -46,9 +48,13 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         }
     }
     private void refreshRoadMeshes() {
+        refreshRoadMeshes(true);
+    }
+
+    private void refreshRoadMeshes(boolean neighbours) {
         if (level == null || !level.isClientSide || isRemoved()) return;
         com.destan.trafficengine.client.model.RoadStrokeModels.refresh(this);
-        if (!com.destan.trafficengine.item.RoadMarkingMesh.connectedRoad(getBlockState())) return;
+        if (!neighbours || !com.destan.trafficengine.item.RoadMarkingMesh.connectedRoad(getBlockState())) return;
         // Changes to a lane's position can change its neighbours even if their block
         // states stay identical. Include one-level slope/asphalt transitions too.
         for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) for (int dy=-1;dy<=1;dy++) {
@@ -79,15 +85,17 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         PaintColor previousColor = this.color;
         PaintColor previousMarkingColor = this.markingColor;
         float[] previousStroke=strokeVertices;
+        PixelPattern previousPattern = customRoadPattern;
         int previousAutomaticPosition=automaticLinePosition;
         super.loadAdditional(compound, provider);
-        customRoadPattern = compound.contains(CUSTOM_ROAD_PATTERN, net.minecraft.nbt.Tag.TAG_LONG_ARRAY)
-            ? com.destan.trafficengine.data.PixelPattern.of(compound.getLongArray(CUSTOM_ROAD_PATTERN))
-            : com.destan.trafficengine.data.PixelPattern.EMPTY;
+        PixelPattern pattern = compound.contains(CUSTOM_ROAD_PATTERN, net.minecraft.nbt.Tag.TAG_LONG_ARRAY)
+            ? PixelPattern.of(compound.getLongArray(CUSTOM_ROAD_PATTERN)) : PixelPattern.EMPTY;
+        boolean patternChanged = !previousPattern.equals(pattern);
+        if (patternChanged) customRoadPattern = pattern;
         int savedPosition=compound.contains("road_auto_position")?compound.getInt("road_auto_position"):-2;
-        automaticLinePosition=savedPosition>=-2 && savedPosition<=2?savedPosition:-1;
+        automaticLinePosition=customRoadPattern.isEmpty() && savedPosition>=-2 && savedPosition<=2?savedPosition:-1;
         roadDashGap=compound.getInt("road_dash_gap")==4?4:2;
-        strokeVertices = customRoadPattern.isEmpty() ? readStroke(compound) : patternVertices();
+        strokeVertices = customRoadPattern.isEmpty() ? readStroke(compound) : patternChanged ? patternVertices() : previousStroke;
         this.color = PaintColor.getByIndex(compound.getInt(NBT_COLOR));
         if (compound.contains(NBT_MARKING_COLOR)) {
             this.markingColor = PaintColor.getByIndex(compound.getInt(NBT_MARKING_COLOR));
@@ -104,9 +112,9 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         if (level != null && level.isClientSide
                 && (previousColor != this.color || previousMarkingColor != this.markingColor
 
-                    || previousAutomaticPosition!=automaticLinePosition
+                    || patternChanged || previousAutomaticPosition!=automaticLinePosition
                     || !java.util.Arrays.equals(previousStroke,strokeVertices))) {
-            refreshRoadMeshes();
+            refreshRoadMeshes(previousPattern.isEmpty() || customRoadPattern.isEmpty());
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
         }
     }    
@@ -163,27 +171,44 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         getLevel().sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
     }
 
-    public com.destan.trafficengine.data.PixelPattern getCustomRoadPattern() { return customRoadPattern; }
+    public PixelPattern getCustomRoadPattern() { return customRoadPattern; }
     private float[] patternVertices() {
-        int turns = switch (getBlockState().getValue(com.destan.trafficengine.block.data.RoadBlock.FACING)) {
+        if (level == null || !level.isClientSide || !getBlockState().hasProperty(RoadBlock.FACING)) return EMPTY_STROKE;
+        int turns = switch (getBlockState().getValue(RoadBlock.FACING)) {
             case EAST -> 1; case SOUTH -> 2; case WEST -> 3; default -> 0;
         };
-        return customRoadPattern.roadVertices((float)com.destan.trafficengine.item.RoadMarkingMesh.height(getBlockState()) + com.destan.trafficengine.item.RoadMarkingMesh.LIFT, turns);
+        return customRoadPattern.sharedRoadVertices((float)com.destan.trafficengine.item.RoadMarkingMesh.height(getBlockState()) + com.destan.trafficengine.item.RoadMarkingMesh.LIFT, turns);
     }
-    public void setCustomRoadPattern(com.destan.trafficengine.data.PixelPattern pattern) {
-        customRoadPattern = pattern; automaticLinePosition = -1;
+    public void setCustomRoadMarking(PaintColor baseColor, PaintColor marking, PixelPattern pattern) {
+        boolean touchesConnections = customRoadPattern.isEmpty() || pattern.isEmpty();
+        this.color = baseColor;
+        this.markingColor = marking;
+        customRoadPattern = pattern;
+        automaticLinePosition = -1;
         strokeVertices = pattern.isEmpty() ? EMPTY_STROKE : patternVertices();
-        notifyUpdate(); refreshRoadMeshes();
-        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        notifyUpdate();
+        if (level != null && level.isClientSide) {
+            refreshRoadMeshes(touchesConnections);
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        }
     }
 
+
+    @Override public void setLevel(Level level) {
+        super.setLevel(level);
+        if (!customRoadPattern.isEmpty()) strokeVertices = patternVertices();
+    }
 
     @Override public void setBlockState(BlockState state) {
-        BlockState before = getBlockState(); super.setBlockState(state);
-        if (customRoadPattern != null && !customRoadPattern.isEmpty() && state.hasProperty(com.destan.trafficengine.block.data.RoadBlock.FACING)
-                && (before.getValue(com.destan.trafficengine.block.data.RoadBlock.FACING) != state.getValue(com.destan.trafficengine.block.data.RoadBlock.FACING)
-                    || com.destan.trafficengine.item.RoadMarkingMesh.height(before) != com.destan.trafficengine.item.RoadMarkingMesh.height(state))) {
-            strokeVertices = patternVertices(); refreshRoadMeshes();
+        BlockState before = getBlockState();
+        super.setBlockState(state);
+        if (level == null || !level.isClientSide || customRoadPattern.isEmpty() || !state.hasProperty(RoadBlock.FACING)) return;
+        boolean heightChanged = com.destan.trafficengine.item.RoadMarkingMesh.height(before)
+                != com.destan.trafficengine.item.RoadMarkingMesh.height(state);
+        if (heightChanged || !before.hasProperty(RoadBlock.FACING)
+                || before.getValue(RoadBlock.FACING) != state.getValue(RoadBlock.FACING)) {
+            strokeVertices = patternVertices();
+            refreshRoadMeshes(heightChanged);
         }
     }
 

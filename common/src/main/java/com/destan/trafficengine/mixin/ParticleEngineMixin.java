@@ -3,15 +3,19 @@ package com.destan.trafficengine.mixin;
 import com.destan.trafficengine.block.BikeLaneSeparatorBlock;
 import com.destan.trafficengine.block.BoomBarrierBlock;
 import com.destan.trafficengine.block.BoomBarrierPartBlock;
+import com.destan.trafficengine.block.BusShelterBlock;
+import com.destan.trafficengine.block.BusShelterDoorBlock;
 import com.destan.trafficengine.block.AsphaltSpeedBumpBlock;
 import com.destan.trafficengine.block.TrafficIslandBollardBlock;
 import com.destan.trafficengine.registry.ModBlockTags;
 import com.destan.trafficengine.block.ConcreteBarrierBlock;
+import com.destan.trafficengine.block.CustomSpeedBumpBlock;
 import com.destan.trafficengine.block.GuardrailBlock;
 import com.destan.trafficengine.block.LedDeviceBlock;
 import com.destan.trafficengine.block.LedDevicePartBlock;
 import com.destan.trafficengine.block.RetractableBarrierBlock;
 import com.destan.trafficengine.block.RoadBarrierFenceBlock;
+import com.destan.trafficengine.block.SpeedBumpBlock;
 import com.destan.trafficengine.block.TrafficBollardBlock;
 import com.destan.trafficengine.block.TrafficBarrelBlock;
 import com.destan.trafficengine.block.TrafficConeBlock;
@@ -54,7 +58,11 @@ public class ParticleEngineMixin {
         int previousIndex = trafficengine$breakParticleIndex;
         trafficengine$breakParticleNumerator = 1;
         trafficengine$breakParticleDenominator = 1;
-        if (state.getBlock() instanceof com.destan.trafficengine.block.TrafficLightRequestButtonBlock
+        if (state.getBlock() instanceof BusShelterBlock shelter) {
+            trafficengine$breakParticleDenominator = shelter.breakParticleDivisor();
+        } else if (state.getBlock() instanceof BusShelterDoorBlock) {
+            trafficengine$breakParticleDenominator = 8;
+        } else if (state.getBlock() instanceof com.destan.trafficengine.block.TrafficLightRequestButtonBlock
                 || state.getBlock() instanceof com.destan.trafficengine.block.WarningLightBlock) {
             trafficengine$breakParticleDenominator = 4;
         } else if (state.getBlock() instanceof com.destan.trafficengine.block.CurvedTrafficPoleBlock) {
@@ -82,8 +90,13 @@ public class ParticleEngineMixin {
                 || state.getBlock() instanceof BoomBarrierPartBlock) {
             trafficengine$breakParticleDenominator = 2;
         } else if (state.is(ModBlockTags.REDUCED_BREAK_PARTICLES)) {
-            trafficengine$breakParticleNumerator = 3;
-            trafficengine$breakParticleDenominator = 5;
+            if (state.getBlock() instanceof SpeedBumpBlock || state.getBlock() instanceof CustomSpeedBumpBlock) {
+                trafficengine$breakParticleNumerator = 3;
+                trafficengine$breakParticleDenominator = 16;
+            } else {
+                trafficengine$breakParticleNumerator = 3;
+                trafficengine$breakParticleDenominator = 5;
+            }
         }
         if(state.getBlock() instanceof com.destan.trafficengine.block.DoubleSidedTrafficSignBlock)trafficengine$breakParticleDenominator*=2;
         // Retain 65% of the existing sign budget, including the double-sided half-rate.
@@ -121,6 +134,9 @@ public class ParticleEngineMixin {
     /** Use the straight variant for break particles without changing selection or collision. */
     @ModifyVariable(method = "destroy", at = @At("STORE"), ordinal = 0)
     private VoxelShape trafficengine$useStraightDestructionShape(VoxelShape shape, BlockPos pos, BlockState state) {
+        if (state.getBlock() instanceof BusShelterBlock shelter) {
+            return shelter.destructionShape(state);
+        }
         if (state.getBlock() instanceof com.destan.trafficengine.block.CurvedTrafficPoleBlock) {
             return com.destan.trafficengine.block.CurvedTrafficPoleBlock.destructionShape();
         }

@@ -30,6 +30,8 @@ public final class RoadPaintPlan {
 
     public static final int MAX_CELLS = 1024;
     public static final int MAX_DISTANCE = 256;
+    /** A straight line still shares the same cell and undo budget, including both endpoints. */
+    public static final int MAX_STRAIGHT_DISTANCE = MAX_CELLS - 1;
     public static final int MAX_WIDTH = 7;
     public static final int DEFAULT_AUTO_STYLE = 3;
     /** Three untouched road blocks between each pair of painted rows. */
@@ -49,6 +51,12 @@ public final class RoadPaintPlan {
     public static int normalizePosition(boolean batch,int width,int shape,int position) {
         return batch && (shape>0 || normalizeWidth(width)>1)?0:Math.max(0,Math.min(2,position));
     }
+    static boolean withinStraightRange(Cell start, Cell end) {
+        long dx = (long) end.x - start.x, dz = (long) end.z - start.z;
+        return (dx != 0 || dz != 0) && Math.abs((long) end.y - start.y) <= 64
+                && Math.max(Math.abs(dx), Math.abs(dz)) <= MAX_STRAIGHT_DISTANCE;
+    }
+
     public static List<Cell> between(Cell start, Cell end, int width) {
         long deltaX = (long)end.x - start.x, deltaZ = (long)end.z - start.z;
         long deltaY = (long)end.y - start.y;

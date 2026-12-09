@@ -1,5 +1,6 @@
 package com.destan.trafficengine.client.ber;
 
+import com.destan.trafficengine.client.gui.MenuTextBounds;
 import com.destan.trafficengine.block.RoadInformationSignBlock.Kind;
 import com.destan.trafficengine.data.RoadSignDesign;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -8,6 +9,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.locale.Language;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
@@ -22,23 +24,41 @@ public final class RoadSignGraphics {
     private final Layout layout;
     public static final class Layout {
         private final Row[] rows = {new Row(), new Row(), new Row(), new Row()};
+        private Font activeFont;
+        private Language language;
+        private int fontRevision;
+
+        private void useFont(Font font) {
+            Language activeLanguage = Language.getInstance();
+            int revision = MenuTextBounds.revision();
+            if (font == activeFont && activeLanguage == language && revision == fontRevision) return;
+            activeFont = font;
+            language = activeLanguage;
+            fontRevision = revision;
+            for (Row row : rows) {
+                row.captionValue = null;
+                row.distanceValue = null;
+            }
+        }
     }
     private static final class Row {
-        int panel, group, captionWidth;
+        int panel, group, captionWidth, distanceLength;
         boolean centerArrow, cachedBold;
         String captionValue, distanceValue;
         Component caption, distance;
         float center, dividerY, textCenter, textHeight, minimumPanelHeight, left, right, x, scale;
         float distanceRight, distanceScale, distanceWidth, arrowX, arrowY, arrowScale;
         float panelLeft, panelRight, panelTop, panelBottom;
-        final PanelMesh panelMesh = new PanelMesh();
-        void updateLabels(String value, String km, boolean bold) {
+        PanelMesh panelMesh;
+        void updateLabels(Font font, String value, String km, boolean bold) {
             if (!value.equals(captionValue) || bold != cachedBold) {
                 captionValue = value; cachedBold = bold;
                 caption = Component.literal(value).setStyle(bold ? ROAD_BOLD_STYLE : ROAD_STYLE);
+                captionWidth = value.isEmpty() ? 0 : font.width(caption);
             }
             if (!km.equals(distanceValue)) {
                 distanceValue = km; distance = Component.literal(km).setStyle(ROAD_STYLE);
+                distanceLength = km.isEmpty() ? 0 : font.width(distance);
             }
         }
     }
@@ -232,10 +252,11 @@ public final class RoadSignGraphics {
         float minimumPanelHeight = design.alignment() == 1 && count < 3
                 ? Math.min(textHeight, Math.min(rowHeight - 4, Math.min(48, Math.max(32, rowHeight * 0.65F)))) : 0;
         float rowTop = inset;
+        layout.useFont(font);
         Row[] rows = layout.rows;
         for (int i = 0; i < count; i++) {
             Row row = rows[i];
-            row.updateLabels(lines[i], distances[i], design.bold());
+            row.updateLabels(font, lines[i], distances[i], design.bold());
             row.panel = design.panelColor(i);
             row.group = i;
             row.centerArrow = design.centeredArrows() && arrows[i] != 0;
@@ -258,11 +279,10 @@ public final class RoadSignGraphics {
             row.left = sideArrow && design.leftArrows() ? 48*sizeScale : 12;
             row.right = sideArrow && !design.leftArrows() ? w-48*sizeScale : w - 12;
             row.distanceRight = row.right;
-            int distanceLength = distances[i].isEmpty() ? 0 : font.width(row.distance);
+            int distanceLength = row.distanceLength;
             row.distanceScale = distanceLength == 0 ? 0 : Math.min(sharedScale, Math.min(64, (row.right - row.left) * 0.4F) / distanceLength);
             row.distanceWidth = distanceLength * row.distanceScale;
             if (!distances[i].isEmpty()) row.right -= row.distanceWidth + 8;
-            row.captionWidth = lines[i].isEmpty() ? 0 : font.width(row.caption);
         }
         // Resolve shared columns first, then choose one lettering scale for the whole sign.
         for (int start = 0; start < count;) {
@@ -306,6 +326,7 @@ public final class RoadSignGraphics {
                 if(world) {
                     surface(RoadSignSurface.panel(first.panel),first.panelLeft,first.panelTop,first.panelRight,rows[end].panelBottom,0);
                 }else{
+                    if (first.panelMesh == null) first.panelMesh = new PanelMesh();
                     PanelMesh panel=first.panelMesh;
                     panel.update(first.panelLeft,first.panelTop,first.panelRight,rows[end].panelBottom,PANEL_STROKE);
                     borderBetween(panel.outer,panel.inner,border);

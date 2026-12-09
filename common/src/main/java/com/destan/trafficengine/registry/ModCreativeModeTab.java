@@ -69,6 +69,10 @@ public class ModCreativeModeTab {
         output.accept(ModBlocks.ASPHALT_CURB_SLOPE.get());
         output.accept(ModBlocks.CONCRETE_CURB_SLOPE.get());
         output.accept(ModBlocks.SIDEWALK_SLOPE.get());
+        output.accept(ModBlocks.BUS_SHELTER_ROOF.get());
+        output.accept(ModBlocks.BUS_SHELTER_BACK.get());
+        output.accept(ModBlocks.BUS_SHELTER_DOOR.get());
+        output.accept(ModBlocks.BUS_SHELTER_BENCH.get());
         output.accept(ModBlocks.CONCRETE_BARRIER.get());
         output.accept(ModBlocks.GUARDRAIL.get());
         output.accept(ModBlocks.RETRACTABLE_BARRIER.get());

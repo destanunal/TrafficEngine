@@ -6,6 +6,8 @@ import com.destan.trafficengine.block.data.RoadBlock;
 import com.destan.trafficengine.block.entity.ColoredBlockEntity;
 import com.destan.trafficengine.data.PaintColor;
 import com.destan.trafficengine.item.BrushItem;
+import com.destan.trafficengine.item.RoadMarkingMesh;
+import com.destan.trafficengine.block.ConnectedRoadBlock;
 import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.client.color.item.ItemColor;
 import net.minecraft.core.BlockPos;
@@ -39,14 +41,8 @@ public class TintedTextures {
                         // marking so lane lines and road symbols remain visible there;
                         // plain/full-painted roads still fall back to their base colour.
                         PaintColor markingColor = coloredBlockEntity.getMarkingColor();
-                        boolean mesh = pState.getBlock() instanceof com.destan.trafficengine.block.ConnectedRoadSlopeBlock
-                            || pState.getBlock() instanceof com.destan.trafficengine.block.ConnectedRoadBlock;
-                        if (mesh) {
-                            PaintColor base = coloredBlockEntity.getColor();
-                            int background = base == PaintColor.NONE ? roadBlock.getDefaultRoadType().getColor()
-                                : base.getTextureColor().getAsARGB();
-                            int paint = markingColor == PaintColor.NONE ? background : markingColor.getTextureColor().getAsARGB();
-                            return strokeMapColor(background, paint, com.destan.trafficengine.item.RoadMarkingMesh.topVertices(pLevel,pPos,pState,coloredBlockEntity));
+                        if (RoadMarkingMesh.connectedRoad(pState)) {
+                            return roadMarkingMapColor(roadBlock, pState, coloredBlockEntity);
                         }
                         if (markingColor != PaintColor.NONE) {
                             return markingColor.getTextureColor().getAsARGB();
@@ -99,8 +95,20 @@ public class TintedTextures {
         }
     }
 
-    /** A map pixel averages painted mesh coverage with the road beneath it. */
-    public static int strokeMapColor(int background, int paint, float[] mesh) {
+    public static int roadMarkingMapColor(RoadBlock road, BlockState state, ColoredBlockEntity entity) {
+        PaintColor base = entity.getColor();
+        int background = base == PaintColor.NONE ? road.getDefaultRoadType().getColor() : base.getTextureColor().getAsARGB();
+        PaintColor marking = entity.getMarkingColor();
+        if (marking == PaintColor.NONE) return background;
+        float[] mesh = entity.getStrokeVertices();
+        // A stored empty stroke is a gap. An automatic line can derive its geometry from state.
+        boolean automatic = entity.getAutomaticLinePosition() >= 0
+                || state.getBlock() instanceof ConnectedRoadBlock && !state.getValue(ConnectedRoadBlock.STROKE);
+        return strokeMapColor(background, marking.getTextureColor().getAsARGB(), mesh, automatic);
+    }
+
+    /** One map pixel per block. Keep even thin markings legible while preserving actual gaps. */
+    static int strokeMapColor(int background, int paint, float[] mesh, boolean automatic) {
         double covered = 0;
         for (int i = 0; i + 11 < mesh.length; i += 12) {
             double x = mesh[i], z = mesh[i + 2];
@@ -109,10 +117,10 @@ public class TintedTextures {
             covered += Math.abs((mesh[i + 6] - x) * (mesh[i + 11] - z)
                     - (mesh[i + 8] - z) * (mesh[i + 9] - x)) / 2;
         }
-        return strokeMapColor(background,paint,covered);
+        return blendMapColor(background, paint, covered > 0 || automatic ? Math.max(.65, covered) : 0);
     }
 
-    public static int strokeMapColor(int background,int paint,double covered) {
+    private static int blendMapColor(int background,int paint,double covered) {
         covered = Math.max(0, Math.min(1, covered));
         int color = 0xFF000000;
         for (int shift = 0; shift < 24; shift += 8) {

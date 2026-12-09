@@ -2,9 +2,8 @@ package com.destan.trafficengine.block.entity;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 
 import com.destan.trafficengine.block.entity.SyncedBlockEntity;
 import com.destan.trafficengine.data.WorldLocation;
@@ -28,7 +27,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
 
-    private record PhaseKey(int id, boolean crossing) {}
+    private static final TrafficLightSchedule EMPTY_SCHEDULE = new TrafficLightSchedule();
+    private static final int MAX_PHASES_PER_TICK = 2 * TrafficLightSchedule.MAX_PHASE_ID;
 
     private static final String NBT_TRAFFIC_LIGHT_LOCATIONS = "LinkedTrafficLights";
     private static final String NBT_TICKS = "ticks";
@@ -45,6 +45,7 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
     private long totalTicks = 0;
     private boolean running = true;
     private boolean powered = false;
+    private Long2ObjectOpenHashMap<TrafficLightSchedule.PhaseState> phasesThisTick;
     private List<WorldLocation> trafficLightLocations = new ArrayList<>();
 
     protected TrafficLightControllerBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
@@ -139,17 +140,21 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
             }
         });
 
-        TrafficLightSchedule activeSchedule = getFirstOrMainSchedule();
-        int activeCycle = activeSchedule.isSequentialGreens()
-            ? activeSchedule.getSequentialCycleTicks() : activeSchedule.getLongestCycleTicks();
-        boolean cycleBoundary = running && totalTicks > 0
-            && !(activeSchedule.isSequentialGreens() && activeSchedule.getTrigger() == TrafficLightTrigger.ON_REQUEST)
-            && (activeSchedule.hasPhaseTimings()
-                ? activeCycle > 0 && Math.floorMod(ticks, activeCycle) == 0
-                : ticks == 0);
+        TrafficLightSchedule schedule = schedules.isEmpty() ? EMPTY_SCHEDULE : schedules.get(0);
+        boolean cycleBoundary = false;
+        if (running && totalTicks > 0
+                && !(schedule.isSequentialGreens() && schedule.getTrigger() == TrafficLightTrigger.ON_REQUEST)) {
+            if (schedule.hasPhaseTimings()) {
+                int cycle = schedule.isSequentialGreens() ? schedule.getSequentialCycleTicks() : schedule.getLongestCycleTicks();
+                cycleBoundary = cycle > 0 && Math.floorMod(ticks, cycle) == 0;
+            } else {
+                cycleBoundary = ticks == 0;
+            }
+        }
         if (cycleBoundary) {
             if (!pendingSchedules.isEmpty()) {
                 activatePendingSchedules();
+                schedule = schedules.get(0);
                 ticks = 0;
                 totalTicks = 0;
                 notifyUpdate();
@@ -163,10 +168,8 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
             }
         }
 
-        if (running && getFirstOrMainSchedule().hasPhaseTimings()) {
-            TrafficLightSchedule schedule = getFirstOrMainSchedule();
-
-            Map<PhaseKey, TrafficLightSchedule.PhaseState> phaseById = new HashMap<>();
+        if (running && schedule.hasPhaseTimings()) {
+            boolean sequential = schedule.isSequentialGreens();
             for (WorldLocation location : trafficLightLocations) {
                 if (!level.isLoaded(location.getLocationBlockPos())) continue;
                 if (com.destan.trafficengine.util.SignalFaces.get(level,location) instanceof TrafficLightBlockEntity light
@@ -174,7 +177,7 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
                     int id = light.getPhaseId();
                     boolean crossing = light.getIcon() == TrafficLightIcon.PEDESTRIAN
                         || light.getIcon() == TrafficLightIcon.BIKE;
-                    if (crossing && schedule.isSequentialGreens() && !light.getAdditionalPedestrianStopIds().isEmpty()) {
+                    if (crossing && sequential && !light.getAdditionalPedestrianStopIds().isEmpty()) {
                         java.util.Set<Integer> stopIds = new java.util.LinkedHashSet<>();
                         stopIds.add(id);
                         stopIds.addAll(light.getAdditionalPedestrianStopIds());
@@ -185,16 +188,20 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
                         } else light.clearScheduledPhase();
                         continue;
                     }
-                    PhaseKey key = new PhaseKey(id, crossing);
-                    if (!phaseById.containsKey(key)) phaseById.put(key, schedule.isSequentialGreens()
-                        ? schedule.getSequentialPhaseAt(id, crossing, ticks) : schedule.getPhaseAt(id, ticks));
-                    TrafficLightSchedule.PhaseState phase = phaseById.get(key);
+                    if (phasesThisTick == null) phasesThisTick = new Long2ObjectOpenHashMap<>();
+                    long key = ((long) id << 1) | (sequential && crossing ? 1 : 0);
+                    TrafficLightSchedule.PhaseState phase = phasesThisTick.get(key);
+                    if (phase == null && !phasesThisTick.containsKey(key)) {
+                        phase = sequential ? schedule.getSequentialPhaseAt(id, crossing, ticks) : schedule.getPhaseAt(id, ticks);
+                        if (phasesThisTick.size() < MAX_PHASES_PER_TICK) phasesThisTick.put(key, phase);
+                    }
                     if (phase != null) {
                         light.applyTimedPhase(phase.colors(), phase.durationTicks(), phase.remainingTicks(),
                             phase.remainingTicks() > 0, schedule.isBlinkAtEnd());
                     } else light.clearScheduledPhase();
                 }
             }
+            if (phasesThisTick != null) phasesThisTick.clear();
             ticks++;
             totalTicks++;
             // The phase cursor must be written with the chunk on world exit/reload.
@@ -212,14 +219,13 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
                 if (schedule.getTrigger() == TrafficLightTrigger.ON_REQUEST) applyRequestIdle(level);
             }
         } else if (!running) {
-            if (getFirstOrMainSchedule().getTrigger() == TrafficLightTrigger.ON_REQUEST) applyRequestIdle(level);
+            if (schedule.getTrigger() == TrafficLightTrigger.ON_REQUEST) applyRequestIdle(level);
             for (WorldLocation location : trafficLightLocations) {
                 if (level.isLoaded(location.getLocationBlockPos())
                     && com.destan.trafficengine.util.SignalFaces.get(level,location) instanceof TrafficLightBlockEntity light
                     && light.getControlType() == TrafficLightControlType.REMOTE) light.pauseTimedPhase();
             }
         } else {
-            TrafficLightSchedule schedule = this.getFirstOrMainSchedule();
             for (WorldLocation location : trafficLightLocations) {
                 if (level.isLoaded(location.getLocationBlockPos())
                     && com.destan.trafficengine.util.SignalFaces.get(level,location) instanceof TrafficLightBlockEntity light
@@ -239,12 +245,11 @@ public class TrafficLightControllerBlockEntity extends SyncedBlockEntity {
                     Collection<TrafficLightColor> colors = entry.getEnabledColors();
                     int phaseId = entry.getPhaseId();
 
-                    trafficLightLocations.stream().filter(x -> 
-                        com.destan.trafficengine.util.SignalFaces.get(level,x) instanceof TrafficLightBlockEntity blockEntity &&
-                        blockEntity.getControlType() == TrafficLightControlType.REMOTE &&
-                        blockEntity.getPhaseId() == phaseId).forEach(a -> {
-                        ((TrafficLightBlockEntity)com.destan.trafficengine.util.SignalFaces.get(level,a)).enableOnlyColors(colors);
-                    });
+                    for (WorldLocation location : trafficLightLocations) {
+                        if (com.destan.trafficengine.util.SignalFaces.get(level, location) instanceof TrafficLightBlockEntity light
+                                && light.getControlType() == TrafficLightControlType.REMOTE && light.getPhaseId() == phaseId)
+                            light.enableOnlyColors(colors);
+                    }
                 }                    
             }
             ticks++;
