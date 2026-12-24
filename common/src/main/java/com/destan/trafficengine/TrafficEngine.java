@@ -23,6 +23,7 @@ public final class TrafficEngine {
         ModBlocks.register();
         ModItems.register();
         ModBlockEntities.register();
+        ModEntities.register();
         ModMenuTypes.register();
         ModNetworkManager.init();
         com.destan.trafficengine.blueprint.BlueprintPlacement.init();

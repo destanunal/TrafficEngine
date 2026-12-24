@@ -1,5 +1,6 @@
 package com.destan.trafficengine.block;
 
+import com.destan.trafficengine.entity.BenchSeat;
 import com.destan.trafficengine.registry.ModBlocks;
 import com.destan.trafficengine.registry.ModItemTags;
 import java.util.function.Predicate;
@@ -37,15 +38,16 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /** Static shelter pieces with precomputed shapes in all four placement directions. */
 public class BusShelterBlock extends Block {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
-    public static final IntegerProperty JOINS = IntegerProperty.create("joins", 0, 4);
+    public static final IntegerProperty JOINS = IntegerProperty.create("joins", 0, 7);
     public static final int POSITIVE = 1;
     public static final int NEGATIVE = 2;
     private static final int BOTH_ENDS = POSITIVE | NEGATIVE;
     public static final int SUPPORTED_BENCH = 4;
+    private static final int RETURN_BENCH = 5;
     private static final int SUPPORT_UPDATE_RADIUS = 7;
     private static final int SUPPORT_SPACING = 4;
     private static final VoxelShape[][] BENCH_SHAPES = new VoxelShape[5][4];
-    private static final AABB[][] BENCH_BOUNDS = new AABB[5][4];
+    private static final AABB[][][] BENCH_BOXES = new AABB[5][4][];
 
     static {
         for (Direction facing : Direction.Plane.HORIZONTAL) {
@@ -59,12 +61,16 @@ public class BusShelterBlock extends Block {
                 if ((joins & NEGATIVE) == 0) shape = Shapes.or(shape, lowSupport);
                 if ((joins & POSITIVE) == 0) shape = Shapes.or(shape, highSupport);
                 BENCH_SHAPES[joins][index] = shape;
-                BENCH_BOUNDS[joins][index] = shape.bounds().inflate(.001);
+                BENCH_BOXES[joins][index] = hitBoxes(shape);
             }
             VoxelShape supported = Shapes.or(BENCH_SHAPES[BOTH_ENDS][index], benchSupport(facing, 7.3125));
             BENCH_SHAPES[SUPPORTED_BENCH][index] = supported;
-            BENCH_BOUNDS[SUPPORTED_BENCH][index] = supported.bounds().inflate(.001);
+            BENCH_BOXES[SUPPORTED_BENCH][index] = hitBoxes(supported);
         }
+    }
+
+    private static AABB[] hitBoxes(VoxelShape shape) {
+        return shape.toAabbs().stream().map(box -> box.inflate(.001)).toArray(AABB[]::new);
     }
 
     private static VoxelShape benchSeat(Direction facing, double left, double right) {
@@ -195,6 +201,7 @@ public class BusShelterBlock extends Block {
     }
 
     static int mirroredJoins(int mask) {
+        if (mask >= RETURN_BENCH) return RETURN_BENCH + mirroredJoins(mask - RETURN_BENCH);
         return mask == SUPPORTED_BENCH ? mask : ((mask & POSITIVE) << 1) | ((mask & NEGATIVE) >> 1);
     }
 
@@ -202,35 +209,57 @@ public class BusShelterBlock extends Block {
         return state.getBlock() instanceof Bench || state.getBlock() instanceof Panel && state.getValue(Panel.BENCH);
     }
 
-    private static boolean roomAtEnd(BlockState state, int end) {
+    private static boolean usesReturn(BlockState state) {
+        return state.getBlock() instanceof Panel && state.getValue(Panel.TURN) != Panel.Turn.STRAIGHT
+                && state.getValue(JOINS) >= RETURN_BENCH;
+    }
+
+    public static Direction benchFacing(BlockState state) {
+        Direction facing = state.getValue(FACING);
+        return usesReturn(state) ? Panel.returnFacing(facing, state.getValue(Panel.TURN)) : facing;
+    }
+
+    private static boolean roomAtEnd(BlockState state, Direction side) {
         if (!(state.getBlock() instanceof Panel)) return true;
-        Panel.Turn turn = state.getValue(Panel.TURN);
-        return end == POSITIVE ? turn != Panel.Turn.LEFT : turn != Panel.Turn.RIGHT;
+        if (usesReturn(state)) return side == state.getValue(FACING);
+        return Panel.returnFacing(state.getValue(FACING), state.getValue(Panel.TURN)) != side.getOpposite();
+    }
+
+    private static int benchVariant(int value) {
+        return value >= RETURN_BENCH ? value - RETURN_BENCH : value;
     }
 
     public static int benchConnections(BlockState state) {
-        int value = state.getValue(JOINS);
+        int value = benchVariant(state.getValue(JOINS));
         return value == SUPPORTED_BENCH ? BOTH_ENDS : value;
     }
 
     public static VoxelShape benchShape(BlockState state) {
-        return BENCH_SHAPES[state.getValue(JOINS)][state.getValue(FACING).get2DDataValue()];
+        return BENCH_SHAPES[benchVariant(state.getValue(JOINS))][benchFacing(state).get2DDataValue()];
+    }
+
+    static boolean benchHit(BlockState state, BlockPos pos, BlockHitResult hit) {
+        if (hit == null || !hit.getBlockPos().equals(pos)) return false;
+        var point = hit.getLocation();
+        for (AABB box : BENCH_BOXES[benchVariant(state.getValue(JOINS))][benchFacing(state).get2DDataValue()]) {
+            if (box.contains(point.x - pos.getX(), point.y - pos.getY(), point.z - pos.getZ())) return true;
+        }
+        return false;
     }
 
     private static boolean canJoinBench(BlockState state, BlockState neighbour, Direction side) {
-        Direction facing = state.getValue(FACING);
-        int bit = side == facing.getClockWise() ? POSITIVE : NEGATIVE;
-        return hasBench(neighbour) && neighbour.getValue(FACING) == facing
-                && roomAtEnd(state, bit) && roomAtEnd(neighbour, mirroredJoins(bit));
+        return hasBench(neighbour) && benchFacing(neighbour) == benchFacing(state)
+                && roomAtEnd(state, side) && roomAtEnd(neighbour, side.getOpposite());
     }
 
     private static BlockState benchJoin(BlockState state, Direction side, BlockState neighbour) {
-        Direction facing = state.getValue(FACING);
+        Direction facing = benchFacing(state);
         if (!side.getAxis().isHorizontal() || side.getAxis() == facing.getAxis()) return state;
         int bit = side == facing.getClockWise() ? POSITIVE : NEGATIVE;
         int mask = benchConnections(state);
         int next = canJoinBench(state, neighbour, side) ? mask | bit : mask & ~bit;
-        return next == mask ? state : state.setValue(JOINS, next);
+        if (next == mask) return state;
+        return state.setValue(JOINS, usesReturn(state) ? RETURN_BENCH + next : next);
     }
 
     private static BlockState scheduleBenchSupports(LevelAccessor level, BlockPos pos, BlockState before, BlockState after) {
@@ -246,7 +275,7 @@ public class BusShelterBlock extends Block {
     }
 
     static void refreshBenchSupports(LevelAccessor level, BlockPos pos, BlockState state) {
-        Direction right = state.getValue(FACING).getClockWise();
+        Direction right = benchFacing(state).getClockWise();
         int leftCount = benchReach(level, pos, state, right.getOpposite());
         int rightCount = benchReach(level, pos, state, right);
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -257,7 +286,7 @@ public class BusShelterBlock extends Block {
             int mask = benchConnections(current);
             int coordinate = right.getAxis().choose(cursor.getX(), cursor.getY(), cursor.getZ());
             int value = mask == BOTH_ENDS && needsBenchSupport(leftCount + offset, rightCount - offset, coordinate)
-                    ? SUPPORTED_BENCH : mask;
+                    ? SUPPORTED_BENCH : usesReturn(current) ? RETURN_BENCH + mask : mask;
             if (current.getValue(JOINS) != value) {
                 level.setBlock(cursor.immutable(), current.setValue(JOINS, value), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             }
@@ -286,7 +315,7 @@ public class BusShelterBlock extends Block {
 
 
     private static BlockState benchJoins(BlockState state, BlockGetter level, BlockPos pos) {
-        Direction side = state.getValue(FACING).getClockWise();
+        Direction side = benchFacing(state).getClockWise();
         return benchJoin(benchJoin(state, side, level.getBlockState(pos.relative(side))),
                 side.getOpposite(), level.getBlockState(pos.relative(side.getOpposite())));
     }
@@ -321,6 +350,13 @@ public class BusShelterBlock extends Block {
         }
 
         @Override
+        public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                InteractionHand hand, BlockHitResult hit) {
+            return hand == InteractionHand.MAIN_HAND && player.getItemInHand(hand).isEmpty()
+                    ? BenchSeat.sit(state, level, pos, player) : InteractionResult.PASS;
+        }
+
+        @Override
         public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
             return benchShape(state);
         }
@@ -332,7 +368,7 @@ public class BusShelterBlock extends Block {
         public static final BooleanProperty BELOW = BooleanProperty.create("joined_below");
         public static final BooleanProperty BENCH = BooleanProperty.create("bench");
         public static final EnumProperty<Turn> TURN = EnumProperty.create("turn", Turn.class);
-        private static final VoxelShape[][][] BENCHED_SHAPES = new VoxelShape[Turn.values().length][5][4];
+        private static final VoxelShape[][][] BENCHED_SHAPES = new VoxelShape[Turn.values().length][8][4];
         public static final IntegerProperty OPEN_SEAMS = IntegerProperty.create("open_seams", 0, 3);
         private static final int MAX_JOIN_HEIGHT = 32;
 
@@ -352,8 +388,13 @@ public class BusShelterBlock extends Block {
         }
 
         static {
-            for (Turn turn : Turn.values()) for (int mask = 0; mask < BENCH_SHAPES.length; mask++) for (int i = 0; i < 4; i++) {
-                BENCHED_SHAPES[turn.ordinal()][mask][i] = Shapes.or(turn.shape.shapes[i], BENCH_SHAPES[mask][i]);
+            for (Turn turn : Turn.values()) for (Direction facing : Direction.Plane.HORIZONTAL) {
+                int index = facing.get2DDataValue();
+                for (int value = 0; value < 8; value++) {
+                    Direction bench = value >= RETURN_BENCH ? returnFacing(facing, turn) : facing;
+                    BENCHED_SHAPES[turn.ordinal()][value][index] = Shapes.or(turn.shape.shapes[index],
+                            BENCH_SHAPES[benchVariant(value)][bench.get2DDataValue()]);
+                }
             }
         }
 
@@ -398,6 +439,19 @@ public class BusShelterBlock extends Block {
             return along >= .5 ? positive.getOpposite() : positive;
         }
 
+        private static Direction returnFacing(Direction facing, Turn turn) {
+            return switch (turn) {
+                case LEFT -> facing.getCounterClockWise();
+                case RIGHT -> facing.getClockWise();
+                case STRAIGHT -> facing;
+            };
+        }
+
+        public static Direction placementBenchFacing(BlockState state, Direction preferred) {
+            Direction facing = state.getValue(FACING);
+            return preferred == returnFacing(facing, state.getValue(TURN)) ? preferred : facing;
+        }
+
         private static Turn legacyTurn(Part part) {
             return part == Part.LEFT_END ? Turn.LEFT : part == Part.RIGHT_END ? Turn.RIGHT : Turn.STRAIGHT;
         }
@@ -434,12 +488,18 @@ public class BusShelterBlock extends Block {
         private static int transomJoin(BlockState state, BlockState below) {
             if (!below.hasProperty(FACING) || below.getValue(FACING) != state.getValue(FACING)) return 0;
             if (below.getBlock() instanceof BusShelterDoorBlock) return below.getValue(BusShelterDoorBlock.JOINT);
-            if (below.getBlock() instanceof Panel && !below.getValue(BENCH)) return below.getValue(JOINS) & BOTH_ENDS;
+            if (below.getBlock() instanceof Panel && !below.getValue(BENCH)) return benchVariant(below.getValue(JOINS)) & BOTH_ENDS;
             return 0;
         }
 
         public static BlockState withBench(BlockState state, BlockGetter level, BlockPos pos) {
-            return benchJoins(state.setValue(BENCH, true).setValue(JOINS, 0), level, pos);
+            return withBench(state, level, pos, state.getValue(FACING));
+        }
+
+        public static BlockState withBench(BlockState state, BlockGetter level, BlockPos pos, Direction preferred) {
+            Direction facing = placementBenchFacing(state, preferred);
+            int value = facing == state.getValue(FACING) ? 0 : RETURN_BENCH;
+            return benchJoins(state.setValue(BENCH, true).setValue(JOINS, value), level, pos);
         }
 
         @Override
@@ -461,13 +521,15 @@ public class BusShelterBlock extends Block {
             Turn turn = turnToward(state, neighbour);
             if (turn == state.getValue(TURN)) {
                 int corner = cornerBit(turn);
-                return corner == 0 ? state : validateSeam(state, neighbour, corner, side);
+                BlockState next = corner == 0 ? state : validateSeam(state, neighbour, corner, side);
+                return usesReturn(next) ? scheduleBenchSupports(level, pos, next, benchJoin(next, side, neighbour)) : next;
             }
             BlockState next = state.setValue(TURN, turn);
             if (next.hasProperty(OPEN_SEAMS)) {
                 int moved = cornerBit(state.getValue(TURN)) | cornerBit(turn);
                 next = next.setValue(OPEN_SEAMS, next.getValue(OPEN_SEAMS) & ~moved);
             }
+            if (usesReturn(state)) next = next.setValue(JOINS, 0);
             BlockState connected = withConnections(next, level, pos);
             return state.getValue(BENCH) ? scheduleBenchSupports(level, pos, state, connected) : connected;
         }
@@ -491,23 +553,13 @@ public class BusShelterBlock extends Block {
         }
 
         public static VoxelShape benchOutline(BlockState state, BlockPos pos, BlockHitResult hit) {
-            Direction facing = state.getValue(FACING);
-            int index = facing.get2DDataValue();
-            if (state.getValue(BENCH) && hit != null && hit.getBlockPos().equals(pos)) {
-                // The selected piece is inside a local shape, so the pane outline does not
-                // add an unrelated hollow box around an attached bench.
-                var point = hit.getLocation();
-                int joins = state.getValue(JOINS);
-                if (BENCH_BOUNDS[joins][index].contains(point.x - pos.getX(), point.y - pos.getY(), point.z - pos.getZ()))
-                    return BENCH_SHAPES[joins][index];
-            }
-            return null;
+            return state.getValue(BENCH) && benchHit(state, pos, hit) ? benchShape(state) : null;
         }
 
         public static int visibleSeams(BlockState state) {
             int manual = state.hasProperty(OPEN_SEAMS) ? state.getValue(OPEN_SEAMS) : 0;
             return state.getValue(BENCH) ? manual
-                    : manual | (state.getValue(JOINS) & BOTH_ENDS & ~cornerBit(state.getValue(TURN)));
+                    : manual | (benchVariant(state.getValue(JOINS)) & BOTH_ENDS & ~cornerBit(state.getValue(TURN)));
         }
 
         static int preferredSeam(Direction facing, double x, double z) {
@@ -590,11 +642,12 @@ public class BusShelterBlock extends Block {
         }
 
         public static boolean removeBench(BlockState state, Level level, BlockPos pos, Player player) {
+            Direction facing = benchFacing(state);
             BlockState glass = state.setValue(BENCH, false).setValue(JOINS, transomJoin(state, level.getBlockState(pos.below())));
             if (!level.setBlockAndUpdate(pos, glass)) return false;
             Block bench = ModBlocks.BUS_SHELTER_BENCH.get();
             if (!player.isCreative()) popResource(level, pos, new ItemStack(bench));
-            level.levelEvent(2001, pos, Block.getId(bench.defaultBlockState().setValue(FACING, state.getValue(FACING))));
+            level.levelEvent(2001, pos, Block.getId(bench.defaultBlockState().setValue(FACING, facing)));
             return true;
         }
 
@@ -602,13 +655,27 @@ public class BusShelterBlock extends Block {
         public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                 InteractionHand hand, BlockHitResult hit) {
             ItemStack tool = player.getItemInHand(hand);
-            if (!tool.is(ModItemTags.WRENCHES)) return InteractionResult.PASS;
+            if (!tool.is(ModItemTags.WRENCHES)) {
+                InteractionResult control = BusShelterDoorControl.useGlass(state, level, pos, player, hit);
+                if (control != InteractionResult.PASS) return control;
+                return hand == InteractionHand.MAIN_HAND && tool.isEmpty() && benchOutline(state, pos, hit) != null
+                        ? BenchSeat.sit(state, level, pos, player) : InteractionResult.PASS;
+            }
             boolean bench = benchOutline(state, pos, hit) != null;
             if (!bench && !state.hasProperty(OPEN_SEAMS)) return InteractionResult.PASS;
             if (!player.mayBuild() || !level.mayInteract(player, pos)
                     || !player.mayUseItemAt(pos, hit.getDirection(), tool)) return InteractionResult.FAIL;
             if (bench) {
-                if (!level.isClientSide) removeBench(state, level, pos, player);
+                if (!level.isClientSide) {
+                    Direction facing = state.getValue(FACING);
+                    Direction alternate = returnFacing(facing, state.getValue(TURN));
+                    if (player.isShiftKeyDown() && facing != alternate) {
+                        BlockState turned = withBench(state, level, pos, usesReturn(state) ? facing : alternate);
+                        if (level.isUnobstructed(turned, pos, CollisionContext.empty())) level.setBlockAndUpdate(pos, turned);
+                    } else {
+                        removeBench(state, level, pos, player);
+                    }
+                }
                 return InteractionResult.sidedSuccess(level.isClientSide);
             }
             Direction facing = state.getValue(FACING);

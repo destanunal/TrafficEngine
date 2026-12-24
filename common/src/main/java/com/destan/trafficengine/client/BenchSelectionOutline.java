@@ -41,7 +41,7 @@ public final class BenchSelectionOutline {
             double cameraX, double cameraY, double cameraZ) {
         var level = Minecraft.getInstance().level;
         if (level == null) return;
-        Direction right = state.getValue(BusShelterBlock.FACING).getClockWise();
+        Direction right = BusShelterBlock.benchFacing(state).getClockWise();
         Selection cache = selected;
         if (cache == null || cache.level().get() != level || cache.right() != right || !cache.covers(pos, 0)) {
             selected = cache = build(level, state, pos, right);
@@ -72,14 +72,14 @@ public final class BenchSelectionOutline {
     }
 
     private static int reach(LevelReader level, BlockState state, BlockPos pos, Direction side, int next, int back) {
-        Direction facing = state.getValue(BusShelterBlock.FACING);
+        Direction facing = BusShelterBlock.benchFacing(state);
         BlockPos.MutableBlockPos cursor = pos.mutable();
         int count = 0;
         while (count < MAX_REACH && (BusShelterBlock.benchConnections(state) & next) != 0) {
             cursor.move(side);
             if (!level.hasChunkAt(cursor)) break;
             BlockState neighbour = level.getBlockState(cursor);
-            if (!BusShelterBlock.hasBench(neighbour) || neighbour.getValue(BusShelterBlock.FACING) != facing
+            if (!BusShelterBlock.hasBench(neighbour) || BusShelterBlock.benchFacing(neighbour) != facing
                     || (BusShelterBlock.benchConnections(neighbour) & back) == 0) break;
             state = neighbour;
             count++;

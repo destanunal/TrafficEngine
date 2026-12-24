@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "glass=false,right=false,wide=false": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_narrow_left_metal"
+    },
+    "glass=true,right=false,wide=false": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_narrow_left_glass"
+    },
+    "glass=false,right=true,wide=false": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_narrow_right_metal"
+    },
+    "glass=true,right=true,wide=false": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_narrow_right_glass"
+    },
+    "glass=false,right=false,wide=true": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_wide_left_metal"
+    },
+    "glass=true,right=false,wide=true": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_wide_left_glass"
+    },
+    "glass=false,right=true,wide=true": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_wide_right_metal"
+    },
+    "glass=true,right=true,wide=true": {
+      "model": "trafficengine:block/bus_shelter/door_leaf_wide_right_glass"
+    }
+  }
+}

@@ -27,6 +27,10 @@ public class ModBlockEntities {
         "railing_paint", () -> BlockEntityType.Builder.of(com.destan.trafficengine.block.entity.RailingPaintBlockEntity::new,
             ModBlocks.PEDESTRIAN_RAILING.get(), ModBlocks.PEDESTRIAN_RAILING_GATE.get(), ModBlocks.SLOPED_PEDESTRIAN_RAILING.get()).build(null));
 
+    public static final RegistrySupplier<BlockEntityType<com.destan.trafficengine.block.entity.BusShelterDoorBlockEntity>> BUS_SHELTER_DOOR =
+            BLOCK_ENTITIES.register("bus_shelter_door", () -> BlockEntityType.Builder.of(
+                    com.destan.trafficengine.block.entity.BusShelterDoorBlockEntity::new, ModBlocks.BUS_SHELTER_DOOR.get()).build(null));
+
     public static final RegistrySupplier<BlockEntityType<com.destan.trafficengine.block.entity.BoomBarrierBlockEntity>> BOOM_BARRIER_BLOCK_ENTITY = BLOCK_ENTITIES.register(
         "boom_barrier", () -> BlockEntityType.Builder.of(com.destan.trafficengine.block.entity.BoomBarrierBlockEntity::new, ModBlocks.BOOM_BARRIER.get()).build(null));
 

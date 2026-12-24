@@ -57,6 +57,10 @@ public class ModBlocks {
     public static final RegistrySupplier<Block> BUS_SHELTER_RIGHT_END = registerBlock("bus_shelter_right_end", () -> new BusShelterBlock.Panel(BusShelterBlock.Part.RIGHT_END), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> BUS_SHELTER_BENCH = registerBlock("bus_shelter_bench", BusShelterBlock.Bench::new, ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.BusShelterBenchItem.class);
     public static final RegistrySupplier<Block> BUS_SHELTER_DOOR = registerBlock("bus_shelter_door", BusShelterDoorBlock::new, ModCreativeModeTab.MOD_TAB, net.minecraft.world.item.DoubleHighBlockItem.class);
+    public static final RegistrySupplier<Block> BUS_SHELTER_DOOR_LEAF = registerBlockWithoutItem(
+            "bus_shelter_door_leaf", com.destan.trafficengine.block.BusShelterDoorLeafBlock::new);
+    public static final RegistrySupplier<Block> BUS_SHELTER_DOOR_CONTROL = registerBlockWithoutItem(
+            "bus_shelter_door_control", com.destan.trafficengine.block.BusShelterDoorControl.Model::new);
     public static final RegistrySupplier<Block> SPEED_BUMP = registerBlock("speed_bump", () -> new SpeedBumpBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(2.0f).requiresCorrectToolForDrops()), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> ASPHALT_SPEED_BUMP = registerColoredBlock("rubber_speed_bump", AsphaltSpeedBumpBlock::new, ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> TRAFFIC_ISLAND_BOLLARD = registerBlock("traffic_island_bollard", TrafficIslandBollardBlock::new, ModCreativeModeTab.MOD_TAB, false);

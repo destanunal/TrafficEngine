@@ -1,0 +1,250 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "trafficengine:block/sign",
+    "rail": "trafficengine:block/bus_shelter_rail",
+    "cladding": "trafficengine:block/bus_shelter_cladding",
+    "soffit": "trafficengine:block/bus_shelter_soffit",
+    "pane": "trafficengine:block/bus_shelter_glass",
+    "frost": "trafficengine:block/bus_shelter_glass_frost"
+  },
+  "render_type": "minecraft:solid",
+  "elements": [
+    {
+      "from": [
+        0,
+        0.3125,
+        14.1875
+      ],
+      "to": [
+        0.375,
+        31.25,
+        14.53125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        15,
+        0.3125,
+        14.1875
+      ],
+      "to": [
+        15.375,
+        31.25,
+        14.53125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            0.25,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0.375,
+        0.3125,
+        14.1875
+      ],
+      "to": [
+        15,
+        0.6875,
+        14.53125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "south": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "up": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "down": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0.375,
+        30.875,
+        14.1875
+      ],
+      "to": [
+        15,
+        31.25,
+        14.53125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "south": {
+          "texture": "#soffit",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "up": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        },
+        "down": {
+          "texture": "#rail",
+          "uv": [
+            0,
+            0,
+            14.625,
+            0.25
+          ]
+        }
+      }
+    }
+  ]
+}
