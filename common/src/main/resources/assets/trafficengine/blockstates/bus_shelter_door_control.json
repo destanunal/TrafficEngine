@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "trafficengine:block/bus_shelter/door_control"
+    },
+    "active=true": {
+      "model": "trafficengine:block/bus_shelter/door_control_active"
+    }
+  }
+}

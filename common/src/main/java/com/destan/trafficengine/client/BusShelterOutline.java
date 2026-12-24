@@ -51,18 +51,18 @@ public final class BusShelterOutline {
         float highX = highReturn ? 15.25F : openHigh ? 16 : 15.5625F;
         float lowZ = lowReturn ? openLow ? 0 : .5625F : GLASS_DEPTH;
         float highZ = highReturn ? openHigh ? 0 : .5625F : GLASS_DEPTH;
-        int bottom = (vertical & BusShelterBlock.NEGATIVE) == 0 ? 0 : -16;
-        int top = (vertical & BusShelterBlock.POSITIVE) == 0 ? 16 : 32;
         float[] edges = new float[6 * 9];
         int offset = 0;
 
-        for (int y = bottom; y <= top; y += top - bottom) {
+        for (int y = 0; y <= 16; y += 16) {
+            int stack = y == 0 ? BusShelterBlock.NEGATIVE : BusShelterBlock.POSITIVE;
+            if ((vertical & stack) != 0) continue;
             offset = edge(edges, offset, facing, lowX, y, GLASS_DEPTH, highX, y, GLASS_DEPTH);
             if (lowReturn) offset = edge(edges, offset, facing, lowX, y, lowZ, lowX, y, GLASS_DEPTH);
             if (highReturn) offset = edge(edges, offset, facing, highX, y, GLASS_DEPTH, highX, y, highZ);
         }
-        if (!openLow) offset = edge(edges, offset, facing, lowX, bottom, lowZ, lowX, top, lowZ);
-        if (!openHigh) offset = edge(edges, offset, facing, highX, bottom, highZ, highX, top, highZ);
+        if (!openLow) offset = edge(edges, offset, facing, lowX, 0, lowZ, lowX, 16, lowZ);
+        if (!openHigh) offset = edge(edges, offset, facing, highX, 0, highZ, highX, 16, highZ);
         return Arrays.copyOf(edges, offset);
     }
 

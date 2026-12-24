@@ -1,0 +1,80 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "particle": "trafficengine:block/sign",
+    "rail": "trafficengine:block/bus_shelter_rail",
+    "cladding": "trafficengine:block/bus_shelter_cladding",
+    "soffit": "trafficengine:block/bus_shelter_soffit",
+    "pane": "trafficengine:block/bus_shelter_glass",
+    "frost": "trafficengine:block/bus_shelter_glass_frost"
+  },
+  "render_type": "minecraft:translucent",
+  "elements": [
+    {
+      "from": [
+        8.375,
+        0.6875,
+        14.328125
+      ],
+      "to": [
+        15,
+        16,
+        14.390625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#frost",
+          "uv": [
+            8.375,
+            0,
+            15,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#frost",
+          "uv": [
+            8.375,
+            0,
+            15,
+            16
+          ]
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        8.375,
+        16,
+        14.328125
+      ],
+      "to": [
+        15,
+        30.875,
+        14.390625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#pane",
+          "uv": [
+            8.375,
+            1.125,
+            15,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#pane",
+          "uv": [
+            8.375,
+            1.125,
+            15,
+            16
+          ]
+        }
+      },
+      "shade": false
+    }
+  ]
+}

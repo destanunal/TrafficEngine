@@ -1,0 +1,500 @@
+{
+  "ambientocclusion": false,
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "trafficengine:block/bus_shelter_cladding",
+    "housing": "trafficengine:block/bus_shelter_cladding",
+    "bezel": "trafficengine:block/bus_shelter_soffit",
+    "face": "minecraft:block/light_gray_concrete",
+    "hand": "trafficengine:block/request_button_hand",
+    "indicator": "minecraft:block/lime_concrete"
+  },
+  "elements": [
+    {
+      "from": [
+        6.375,
+        4,
+        14.9375
+      ],
+      "to": [
+        9.625,
+        8,
+        15.828125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.125,
+        4.25,
+        14.9453125
+      ],
+      "to": [
+        6.375,
+        7.75,
+        15.8203125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "west": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        9.625,
+        4.25,
+        14.9453125
+      ],
+      "to": [
+        9.875,
+        7.75,
+        15.8203125
+      ],
+      "faces": {
+        "north": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "south": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "east": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "up": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        },
+        "down": {
+          "texture": "#housing",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.375,
+        4.25,
+        14.9296875
+      ],
+      "to": [
+        9.625,
+        7.75,
+        14.9296875
+      ],
+      "faces": {
+        "north": {
+          "texture": "#bezel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.5625,
+        4.4375,
+        14.921875
+      ],
+      "to": [
+        9.4375,
+        7.5625,
+        14.921875
+      ],
+      "faces": {
+        "north": {
+          "texture": "#face",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.75,
+        4.9375,
+        14.9140625
+      ],
+      "to": [
+        9.25,
+        7.4375,
+        14.9140625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#hand",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.8125,
+        4.625,
+        14.9140625
+      ],
+      "to": [
+        6.9375,
+        4.8125,
+        14.9140625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        6.9375,
+        4.5625,
+        14.9140625
+      ],
+      "to": [
+        9.0625,
+        4.875,
+        14.9140625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        9.0625,
+        4.625,
+        14.9140625
+      ],
+      "to": [
+        9.1875,
+        4.8125,
+        14.9140625
+      ],
+      "faces": {
+        "north": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        6.375,
+        4.25,
+        15.8359375
+      ],
+      "to": [
+        9.625,
+        7.75,
+        15.8359375
+      ],
+      "faces": {
+        "south": {
+          "texture": "#bezel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.5625,
+        4.4375,
+        15.84375
+      ],
+      "to": [
+        9.4375,
+        7.5625,
+        15.84375
+      ],
+      "faces": {
+        "south": {
+          "texture": "#face",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.75,
+        4.9375,
+        15.8515625
+      ],
+      "to": [
+        9.25,
+        7.4375,
+        15.8515625
+      ],
+      "faces": {
+        "south": {
+          "texture": "#hand",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        6.8125,
+        4.625,
+        15.8515625
+      ],
+      "to": [
+        6.9375,
+        4.8125,
+        15.8515625
+      ],
+      "faces": {
+        "south": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        6.9375,
+        4.5625,
+        15.8515625
+      ],
+      "to": [
+        9.0625,
+        4.875,
+        15.8515625
+      ],
+      "faces": {
+        "south": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    },
+    {
+      "from": [
+        9.0625,
+        4.625,
+        15.8515625
+      ],
+      "to": [
+        9.1875,
+        4.8125,
+        15.8515625
+      ],
+      "faces": {
+        "south": {
+          "texture": "#indicator",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ],
+          "trafficengine_data": {
+            "emissive": true
+          }
+        }
+      },
+      "shade": false
+    }
+  ]
+}

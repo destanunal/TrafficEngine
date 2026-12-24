@@ -1,0 +1,6 @@
+{
+  "parent": "trafficengine:block/bus_shelter/door_control",
+  "textures": {
+    "indicator": "minecraft:block/red_concrete"
+  }
+}

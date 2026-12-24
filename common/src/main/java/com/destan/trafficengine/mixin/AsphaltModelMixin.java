@@ -1,6 +1,9 @@
 package com.destan.trafficengine.mixin;
 
 import com.destan.trafficengine.block.PaintedAsphaltBlock;
+import com.destan.trafficengine.block.BusShelterBlock;
+import com.destan.trafficengine.client.model.ShelterRenderLayers;
+import dev.architectury.platform.Platform;
 import com.destan.trafficengine.block.SpeedBumpBlock;
 import com.destan.trafficengine.block.CustomSpeedBumpBlock;
 import com.destan.trafficengine.block.AsphaltSpeedBumpBlock;
@@ -86,6 +89,15 @@ public abstract class AsphaltModelMixin {
                     &&sign.kind()!=com.destan.trafficengine.block.RoadInformationSignBlock.Kind.VARIABLE_SPEED) {
                 var key=com.destan.trafficengine.client.model.RoadSignJoinedBakedModel.key(entry.getValue(),state);
                 entry.setValue(signs.computeIfAbsent(key,ignored->com.destan.trafficengine.client.model.RoadSignModels.wrap(entry.getValue(),state)));
+            }
+        }
+        if (Platform.isFabric()) {
+            Map<BakedModel, BakedModel> shelters = new java.util.IdentityHashMap<>();
+            for (var entry : result.entrySet()) {
+                var block = entry.getKey().getBlock();
+                if (block instanceof BusShelterBlock.Panel) {
+                    entry.setValue(shelters.computeIfAbsent(entry.getValue(), ShelterRenderLayers::wrap));
+                }
             }
         }
         return result;

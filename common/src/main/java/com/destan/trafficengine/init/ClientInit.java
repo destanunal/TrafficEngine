@@ -28,6 +28,9 @@ import com.destan.trafficengine.data.TrafficSignClientTexture;
 import com.destan.trafficengine.item.IScrollEventItem;
 import com.destan.trafficengine.item.RoadConstructionTool;
 import com.destan.trafficengine.registry.ModBlockEntities;
+import com.destan.trafficengine.registry.ModEntities;
+import dev.architectury.registry.client.level.entity.EntityRendererRegistry;
+import net.minecraft.client.renderer.entity.NoopRenderer;
 import com.destan.trafficengine.registry.ModBlocks;
 import com.destan.trafficengine.registry.ModItems;
 import dev.architectury.event.EventResult;
@@ -83,6 +86,7 @@ public class ClientInit {
             TrafficLightBlockEntityRenderer.flushTimerCache();
             HorizontalTrafficLightBlockEntityRenderer.flushTimerCache();
         });
+        EntityRendererRegistry.register(ModEntities.BENCH_SEAT, NoopRenderer::new);
         ClientLifecycleEvent.CLIENT_SETUP.register(mc -> {
 
             
@@ -108,19 +112,19 @@ public class ClientInit {
                 ModBlocks.TRAFFIC_SIGN_WORKBENCH.get(),
                     ModBlocks.HORIZONTAL_TRAFFIC_LIGHT.get()
             );
-            RenderTypeRegistry.register(RenderType.translucent(), 
-                ModBlocks.BUS_SHELTER_BACK.get(),
-                ModBlocks.BUS_SHELTER_LEFT_END.get(),
-                ModBlocks.BUS_SHELTER_RIGHT_END.get(),
-                ModBlocks.BUS_SHELTER_DOOR.get(),
-                ModBlocks.ROAD_SALT.get()
-            );
+            RenderTypeRegistry.register(RenderType.translucent(), ModBlocks.ROAD_SALT.get());
+            if (Platform.isFabric()) {
+                RenderTypeRegistry.register(RenderType.translucent(), ModBlocks.BUS_SHELTER_BACK.get(),
+                        ModBlocks.BUS_SHELTER_LEFT_END.get(), ModBlocks.BUS_SHELTER_RIGHT_END.get());
+            }
             RenderTypeRegistry.register(RenderType.cutout(), ModBlocks.COLORED_BLOCKS.stream().filter(x -> x.getId().toString().contains("pattern")).map(RegistrySupplier::get).toArray(Block[]::new));
 
 
             RenderTypeRegistry.register(RenderType.cutout(), ModBlocks.CONNECTED_ROADS.values().stream().map(RegistrySupplier::get).toArray(Block[]::new));
             RenderTypeRegistry.register(RenderType.cutout(), ModBlocks.CONNECTED_SLOPES.values().stream().map(RegistrySupplier::get).toArray(Block[]::new));
             /* BLOCK ENTITY RENDERERS */
+            BlockEntityRendererRegistry.register(ModBlockEntities.BUS_SHELTER_DOOR.get(),
+                    com.destan.trafficengine.client.ber.BusShelterDoorRenderer::new);
             BlockEntityRendererRegistry.register(ModBlockEntities.BOOM_BARRIER_BLOCK_ENTITY.get(), com.destan.trafficengine.client.ber.BoomBarrierRenderer::new);
             BlockEntityRendererRegistry.register(ModBlockEntities.ROAD_INFORMATION_SIGN_BLOCK_ENTITY.get(), com.destan.trafficengine.client.ber.RoadInformationSignRenderer::new);
             BlockEntityRendererRegistry.register(ModBlockEntities.TOWN_SIGN_BLOCK_ENTITY.get(), TownSignBlockEntityRenderer::new);
