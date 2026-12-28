@@ -12,6 +12,11 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class TrafficSignOutline {
     private TrafficSignOutline() {}
     public static boolean render(PoseStack pose,VertexConsumer lines,BlockState state,BlockPos pos,double cameraX,double cameraY,double cameraZ) {
+        if (state.getBlock() instanceof com.destan.trafficengine.block.SlopedPedestrianRailingBlock) {
+            double sink = state.getValue(com.destan.trafficengine.block.SlopedPedestrianRailingBlock.SINK) / 8.0;
+            draw(pose.last(), lines, SlopedRailOutline.edges(state), pos.getX()-cameraX, pos.getY()-cameraY-sink, pos.getZ()-cameraZ);
+            return true;
+        }
         if (GroundFeatureOutline.render(pose, lines, state, pos, cameraX, cameraY, cameraZ)) return true;
         if(com.destan.trafficengine.block.data.EquipmentOutlineGeometry.supports(state)) {
             draw(pose.last(),lines,com.destan.trafficengine.block.data.EquipmentOutlineGeometry.edges(state),pos.getX()-cameraX,pos.getY()-cameraY,pos.getZ()-cameraZ);

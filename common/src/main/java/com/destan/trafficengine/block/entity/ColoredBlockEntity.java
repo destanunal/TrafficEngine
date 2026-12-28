@@ -1,6 +1,8 @@
 package com.destan.trafficengine.block.entity;
 
-import com.destan.trafficengine.block.entity.SyncedBlockEntity;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import java.util.Arrays;
 import com.destan.trafficengine.block.data.IColorBlockEntity;
 import com.destan.trafficengine.block.data.RoadBlock;
 import com.destan.trafficengine.data.PaintColor;
@@ -24,11 +26,31 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
     private PaintColor markingColor = PaintColor.NONE;
     private static final String NBT_MARKING_COLOR = "marking_color";
     private static final float[] EMPTY_STROKE = new float[0];
+    private static final Cache<StrokeKey, float[]> SHARED_STROKES = CacheBuilder.newBuilder()
+        .maximumWeight(16_384).weigher((StrokeKey key, float[] vertices) -> vertices.length).build();
+
+    private record StrokeKey(float[] vertices) {
+        @Override public int hashCode() { return Arrays.hashCode(vertices); }
+        @Override public boolean equals(Object other) {
+            return other instanceof StrokeKey key && Arrays.equals(vertices, key.vertices);
+        }
+    }
+
+    private static float[] sharedStroke(float[] vertices, boolean copy) {
+        if (vertices.length == 0) return EMPTY_STROKE;
+        float[] existing = SHARED_STROKES.getIfPresent(new StrokeKey(vertices));
+        if (existing != null) return existing;
+        float[] stored = copy ? vertices.clone() : vertices;
+        existing = SHARED_STROKES.asMap().putIfAbsent(new StrokeKey(stored), stored);
+        return existing == null ? stored : existing;
+    }
+
     private float[] strokeVertices = EMPTY_STROKE;
     private int roadDashGap=2;
     private int automaticLinePosition=-1;
     public int getAutomaticLinePosition() {return automaticLinePosition;}
     public int getRoadDashGap() {return roadDashGap;}
+    /** Read-only geometry shared by blocks with identical strokes. */
     public float[] getStrokeVertices() {return strokeVertices;}
     public void setStrokeVertices(float[] vertices) {
         setStrokeVertices(vertices,2);
@@ -37,12 +59,18 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         setStrokeVertices(vertices,dashGap,-1);
     }
     public void setStrokeVertices(float[] vertices,int dashGap,int automaticPosition) {
+        setRoadStroke(color, markingColor, vertices, dashGap, automaticPosition);
+    }
+
+    public void setRoadStroke(PaintColor base, PaintColor marking, float[] vertices, int dashGap, int automaticPosition) {
+        color = base;
+        markingColor = marking;
         customRoadPattern = PixelPattern.EMPTY;
         roadDashGap=dashGap==4?4:2;
         automaticLinePosition=Math.max(-1,Math.min(2,automaticPosition));
-        strokeVertices = vertices.length == 0 ? EMPTY_STROKE : vertices.clone();
+        strokeVertices = sharedStroke(vertices, true);
         notifyUpdate();
-        if (level != null) {
+        if (level != null && level.isClientSide) {
             refreshRoadMeshes();
             level.sendBlockUpdated(getBlockPos(),getBlockState(),getBlockState(),3);
         }
@@ -60,7 +88,8 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) for (int dy=-1;dy<=1;dy++) {
             BlockPos pos=getBlockPos().relative(side).offset(0,dy,0);
             if (com.destan.trafficengine.util.LoadedRoadData.blockEntity(level,pos) instanceof ColoredBlockEntity neighbour
-                    && com.destan.trafficengine.item.RoadMarkingMesh.connectedRoad(neighbour.getBlockState())) {
+                    && com.destan.trafficengine.item.RoadMarkingMesh.connectedRoad(neighbour.getBlockState())
+                    && com.destan.trafficengine.item.RoadMarkingMesh.automaticPosition(neighbour.getBlockState(), neighbour) >= 0) {
                 com.destan.trafficengine.client.model.RoadStrokeModels.refresh(neighbour);
                 level.sendBlockUpdated(pos,neighbour.getBlockState(),neighbour.getBlockState(),3);
             }
@@ -125,7 +154,7 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
         if (!customRoadPattern.isEmpty()) tag.putLongArray(CUSTOM_ROAD_PATTERN, customRoadPattern.bits());
         tag.putInt(NBT_COLOR, color.getIndex());
         tag.putInt(NBT_MARKING_COLOR, markingColor.getIndex());
-        tag.putInt("road_dash_gap",roadDashGap);
+        if (roadDashGap != 2) tag.putInt("road_dash_gap", roadDashGap);
         tag.putInt("road_auto_position",automaticLinePosition);
         if(strokeVertices.length>0 && customRoadPattern.isEmpty()) {
             int[] packed=new int[strokeVertices.length];
@@ -144,7 +173,7 @@ public class ColoredBlockEntity extends SyncedBlockEntity implements IColorBlock
             if (!Float.isFinite(value) || value < 0 || value > 1.01F) return EMPTY_STROKE;
             vertices[i] = value;
         }
-        return vertices;
+        return sharedStroke(vertices, false);
     }
 
     /* GETTERS AND SETTERS */

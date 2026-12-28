@@ -68,8 +68,16 @@ public final class PedestrianRailingBlock extends FenceBlock implements com.dest
     }
     private static int connectionIndex(BlockState state){return (state.getValue(NORTH)?1:0)|(state.getValue(EAST)?2:0)|(state.getValue(SOUTH)?4:0)|(state.getValue(WEST)?8:0);}
     @Override public net.minecraft.world.phys.shapes.VoxelShape getShape(BlockState state,net.minecraft.world.level.BlockGetter world,BlockPos pos,net.minecraft.world.phys.shapes.CollisionContext context){
-        int sink=state.getValue(SINK);if(sink==0)return super.getShape(state,world,pos,context);int index=connectionIndex(state);
-        var found=OUTLINES[sink][index];if(found==null)OUTLINES[sink][index]=found=super.getShape(state,world,pos,context).move(0,-sink/8D,0);return found;
+        int sink = state.getValue(SINK), mask = connectionIndex(state);
+        var outline = OUTLINES[sink][mask];
+        if (outline == null) {
+            int y = -2 * sink;
+            outline = net.minecraft.world.phys.shapes.Shapes.or(
+                box((mask & 8) != 0 ? 0 : 6.75, y, 6.75, (mask & 2) != 0 ? 16 : 9.25, y+16, 9.25),
+                box(6.75, y, (mask & 1) != 0 ? 0 : 6.75, 9.25, y+16, (mask & 4) != 0 ? 16 : 9.25)).optimize();
+            OUTLINES[sink][mask] = outline;
+        }
+        return outline;
     }
     @Override public net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(BlockState state,net.minecraft.world.level.BlockGetter world,BlockPos pos,net.minecraft.world.phys.shapes.CollisionContext context){
         int sink=state.getValue(SINK);if(sink==0)return super.getCollisionShape(state,world,pos,context);int index=connectionIndex(state);

@@ -56,14 +56,14 @@ public final class RoadsideConnectionRegressionCheck {
             VoxelShape outline = fence.getShape(state, null, pos, context), collision = fence.getCollisionShape(state, null, pos, context);
             check(outline == fence.getShape(state.cycle(TemporaryPedestrianFenceBlock.WATERLOGGED), null, pos, context), "Water must reuse the outline cache");
             check(outline.bounds().maxY == 2 && collision.bounds().maxY == 2, "Two-block visible height and matching collision");
-            check(outline == collision, "Tall barrier outline and collision share one cache");
+            check(collision == fence.getCollisionShape(state, null, pos, context), "Cached mesh collision");
             check(!outline.toAabbs().stream().anyMatch(b -> b.minY == 0 && (b.maxX-b.minX) > .26 && (b.maxZ-b.minZ) > .26), "Black foot removed from hitbox");
             check(fence.getFluidState(state).getType() == (state.getValue(TemporaryPedestrianFenceBlock.WATERLOGGED) ? Fluids.WATER : Fluids.EMPTY), "Fence water state");
             for (Direction side : SIDES) {
                 for (boolean present : new boolean[]{false, true}) {
                     fluidTicks = 0;
-                    BlockState changed = fence.updateShape(state, side, present ? fence.defaultBlockState() : Blocks.AIR.defaultBlockState(), events, pos, pos.relative(side));
-                    check(changed.getValue(TemporaryPedestrianFenceBlock.property(side)) == present, "Only this neighbour controls its connection");
+                    BlockState changed = fence.updateShape(state, side, present ? fence.defaultBlockState().setValue(TemporaryPedestrianFenceBlock.EAST_WEST, side.getAxis() == Direction.Axis.X) : Blocks.AIR.defaultBlockState(), events, pos, pos.relative(side));
+                    check(changed.getValue(TemporaryPedestrianFenceBlock.property(side)) == (present ? TemporaryPedestrianFenceBlock.Connection.PANEL : TemporaryPedestrianFenceBlock.Connection.EMPTY), "Only this neighbour controls its connection");
                     for (Direction other : SIDES) if (other != side)
                         check(changed.getValue(TemporaryPedestrianFenceBlock.property(other)) == state.getValue(TemporaryPedestrianFenceBlock.property(other)), "Do not clear other fence connections");
                     check(fluidTicks == (state.getValue(TemporaryPedestrianFenceBlock.WATERLOGGED) ? 1 : 0), "Only waterlogged updates schedule a fluid tick");

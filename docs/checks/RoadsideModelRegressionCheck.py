@@ -59,15 +59,26 @@ def check_fence_surfaces(selected):
 
 
 fence_checks = 0
-for mask, east_west, water in itertools.product(range(16), (False, True), (False, True)):
-    state = {side: str(bool(mask & 1 << i)).lower() for i, side in enumerate(('north', 'east', 'south', 'west'))}
+for connections, east_west, water in itertools.product(
+        itertools.product(('false', 'true', 'attachment'), repeat=4), (False, True), (False, True)):
+    state = dict(zip(('north', 'east', 'south', 'west'), connections))
     state.update(east_west=str(east_west).lower(), waterlogged=str(water).lower())
     selected = pieces('temporary_pedestrian_fence', state)
-    effective = mask or (10 if east_west else 5)
-    rotations = [piece.get('y', 0) for piece in selected if piece['model'].endswith('/arm')]
-    assert rotations == [i*90 for i in range(4) if effective & 1 << i], ('Wrong fence arm', state, selected)
-    assert sum(p['model'].endswith('/end') for p in selected) == (2 if mask == 0 else 0), 'Isolated sections need end posts'
-    assert sum(p['model'].endswith('/post') for p in selected) == 1, 'Use one shared corner/end post'
+    turns = any(i % 2 != int(east_west) and connection != 'false' for i, connection in enumerate(connections))
+    for i, connection in enumerate(connections):
+        along = i % 2 == int(east_west)
+        if turns:
+            name = {'false': 'turn_side', 'true': 'branch', 'attachment': 'branch_end'}[connection]
+        elif along:
+            name = 'arm' if connection == 'true' else 'end'
+        else:
+            name = 'base_side'
+        side_pieces = [p for p in selected if p['model'].rsplit('/', 1)[-1] in
+                       ('arm', 'end', 'branch', 'branch_end', 'base_side', 'turn_side') and p.get('y', 0) == i * 90]
+        assert len(side_pieces) == 1 and side_pieces[0]['model'].endswith('/' + name), 'Turn has only connected arms'
+    assert any(p['model'].endswith('/turn_center') for p in selected) == turns
+    assert any(p['model'].endswith('/turn_end') for p in selected) == (turns and connections.count('false') == 3)
+    assert sum(p['model'].endswith('/post') for p in selected) == 1
     check_fence_surfaces(selected)
     fence_checks += 1
 panel_checks = 0
@@ -133,11 +144,11 @@ for single, right in itertools.product((False, True), repeat=2):
 item = read(assets / 'models/item/chevron_panel.json')
 default_model = read_model(assets / 'models/block/chevron_panel/red_white_right.json')
 assert [e for e in item['elements'] if not e['name'].endswith('_cap')] == default_model['elements'], 'Inventory has the same right-facing red/white default'
-for piece in ('post', 'arm', 'end'):
+for piece in ('post', 'base_side', 'arm', 'end', 'branch', 'branch_end'):
     model = read(assets / f'models/block/temporary_pedestrian_fence/{piece}.json')
     assert model['textures']['mesh'] == 'trafficengine:block/pedestrian_fence_mesh', 'Use custom welded mesh, not vanilla bars'
     assert not any(e['name'] == 'foot' for e in model['elements']), 'Remove black feet'
-    assert max(e['to'][1] for e in model['elements']) == (31 if piece == 'end' else 32), 'Taller barrier and end posts'
+    assert max(e['to'][1] for e in model['elements']) == (4 if piece in ('post', 'base_side') else 32), 'Match the base and full-height panel'
 assert 'w = single ? 88 : 176, h = 88' in screen, 'Preview keeps a square or 2:1 aspect ratio'
 for block in ('ChevronPanelBlock', 'TemporaryPedestrianFenceBlock', 'TrafficIslandBollardBlock', 'AsphaltSpeedBumpBlock', 'BikeLaneSeparatorBlock'):
     source = (root / f'common/src/main/java/com/destan/trafficengine/block/{block}.java').read_text(encoding='utf-8')

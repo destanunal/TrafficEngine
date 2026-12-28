@@ -7,6 +7,90 @@ import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Node
 
+@groovy.transform.CompileStatic
+class TextureCompression {
+    static byte[] compress(byte[] scanlines) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream()
+        Deflater deflater = new Deflater(Deflater.BEST_COMPRESSION)
+        try {
+            DeflaterOutputStream stream = new DeflaterOutputStream(out, deflater)
+            stream.write(scanlines)
+            stream.close()
+            return out.toByteArray()
+        } finally {
+            deflater.end()
+        }
+    }
+
+    static byte[] refilter(ByteBuffer header, byte[] filtered, byte[] best) {
+        if (header.getInt(8) != 13 || header.getInt(12) != 0x49484452
+                || header.get(24) != 8 || header.get(26) != 0 || header.get(27) != 0 || header.get(28) != 0) return best
+        int channels
+        switch ((int) header.get(25)) {
+            case 0: case 3: channels = 1; break
+            case 2: channels = 3; break
+            case 4: channels = 2; break
+            case 6: channels = 4; break
+            default: return best
+        }
+        int width = header.getInt(16), height = header.getInt(20)
+        if (width <= 0 || height <= 0 || ((long) width * channels + 1) * height != filtered.length) return best
+
+        int stride = width * channels + 1
+        byte[] pixels = new byte[filtered.length]
+        byte[][] candidates = new byte[6][filtered.length]
+        for (int row = 0; row < filtered.length; row += stride) {
+            int inputFilter = filtered[row]
+            if (inputFilter < 0 || inputFilter > 4) return best
+            for (int x = 1; x < stride; x++) {
+                int i = row + x
+                int left = x > channels ? pixels[i - channels] & 255 : 0
+                int up = row > 0 ? pixels[i - stride] & 255 : 0
+                int upperLeft = row > 0 && x > channels ? pixels[i - stride - channels] & 255 : 0
+                pixels[i] = (byte) (filtered[i] + predict(inputFilter, left, up, upperLeft))
+            }
+            int smallestScore = Integer.MAX_VALUE
+            int bestFilter = 0
+            for (int filter = 0; filter <= 4; filter++) {
+                byte[] candidate = candidates[filter]
+                candidate[row] = (byte) filter
+                int score = 0
+                for (int x = 1; x < stride; x++) {
+                    int i = row + x
+                    int left = x > channels ? pixels[i - channels] & 255 : 0
+                    int up = row > 0 ? pixels[i - stride] & 255 : 0
+                    int upperLeft = row > 0 && x > channels ? pixels[i - stride - channels] & 255 : 0
+                    candidate[i] = (byte) ((pixels[i] & 255) - predict(filter, left, up, upperLeft))
+                    score += Math.abs((int) candidate[i])
+                }
+                if (score < smallestScore) {
+                    smallestScore = score
+                    bestFilter = filter
+                }
+            }
+            System.arraycopy(candidates[bestFilter], row, candidates[5], row, stride)
+        }
+        for (byte[] candidate : candidates) {
+            byte[] compressed = compress(candidate)
+            if (compressed.length < best.length) best = compressed
+        }
+        return best
+    }
+
+    private static int predict(int filter, int left, int up, int corner) {
+        switch (filter) {
+            case 0: return 0
+            case 1: return left
+            case 2: return up
+            case 3: return (left + up) >> 1
+            default:
+                int prediction = left + up - corner
+                int a = Math.abs(prediction - left), b = Math.abs(prediction - up), c = Math.abs(prediction - corner)
+                return a <= b && a <= c ? left : b <= c ? up : corner
+        }
+    }
+}
+
 // Runtime textures do not need GIMP's XML edit history. Keep the source PNGs,
 // image chunks, color profiles, credits and any unrecognized metadata as authored.
 tasks.named('processResources') {
@@ -88,7 +172,7 @@ tasks.named('processResources') {
                     def replacement = null
                     if (!animated && imageDataCount == 1) {
                         int oldLength = input.getInt(imageData)
-                        // Recompress the existing filtered scanlines. The image and all ancillary data are unchanged.
+                        // Try smaller lossless scanline filters. Preserve the original samples and ancillary chunks.
                         byte[] raw = null
                         try {
                             raw = new InflaterInputStream(new ByteArrayInputStream(bytes, imageData + 8, oldLength))
@@ -97,15 +181,8 @@ tasks.named('processResources') {
                             // Leave an invalid or unsupported stream as authored.
                         }
                         if (raw != null && raw.length <= 1_048_576) {
-                            def compressed = new ByteArrayOutputStream(oldLength)
-                            def deflater = new Deflater(Deflater.BEST_COMPRESSION)
-                            try {
-                                new DeflaterOutputStream(compressed, deflater).withCloseable { it.write(raw) }
-                            } finally {
-                                deflater.end()
-                            }
-                            if (compressed.size() < oldLength) {
-                                byte[] data = compressed.toByteArray()
+                            byte[] data = TextureCompression.refilter(input, raw, TextureCompression.compress(raw))
+                            if (data.length < oldLength) {
                                 def crc = new CRC32()
                                 crc.update(bytes, imageData + 4, 4)
                                 crc.update(data)

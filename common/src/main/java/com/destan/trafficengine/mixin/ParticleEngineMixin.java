@@ -40,6 +40,8 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 @Mixin(ParticleEngine.class)
 public class ParticleEngineMixin {
     @Shadow private ClientLevel level;
+    @Unique private boolean trafficengine$mesh;
+    @Unique private int trafficengine$meshIndex;
 
     @Unique private int trafficengine$breakParticleNumerator = 1;
     @Unique private int trafficengine$breakParticleDenominator = 1;
@@ -49,16 +51,29 @@ public class ParticleEngineMixin {
     @WrapMethod(method = "destroy")
     private void trafficengine$reduceDestruction(BlockPos pos, BlockState state, Operation<Void> original) {
         state=com.destan.trafficengine.block.data.PlacementParticles.straight(state);
+        boolean previousMesh = trafficengine$mesh;
+        int previousMeshIndex = trafficengine$meshIndex;
+        trafficengine$mesh = state.getBlock() instanceof com.destan.trafficengine.block.TemporaryPedestrianFenceBlock;
+        trafficengine$meshIndex = 0;
         var previousSprite=trafficengine$railingSprite;
         trafficengine$railingSprite=com.destan.trafficengine.client.PedestrianRailingParticles.supports(state)
             ?net.minecraft.client.Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
                 .apply(com.destan.trafficengine.client.PedestrianRailingParticles.texture(state)):null;
+        if (trafficengine$mesh) {
+            trafficengine$railingSprite = net.minecraft.client.Minecraft.getInstance()
+                .getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
+                .apply(com.destan.trafficengine.client.PedestrianRailingParticles.frame());
+        }
         int previousNumerator = trafficengine$breakParticleNumerator;
         int previousDenominator = trafficengine$breakParticleDenominator;
         int previousIndex = trafficengine$breakParticleIndex;
         trafficengine$breakParticleNumerator = 1;
         trafficengine$breakParticleDenominator = 1;
-        if (state.getBlock() instanceof BusShelterBlock shelter) {
+        if (trafficengine$mesh) {
+            // 60% baseline multiplied by 1.15. Select material after thinning.
+            trafficengine$breakParticleNumerator = 69;
+            trafficengine$breakParticleDenominator = 100;
+        } else if (state.getBlock() instanceof BusShelterBlock shelter) {
             trafficengine$breakParticleDenominator = shelter.breakParticleDivisor();
         } else if (state.getBlock() instanceof BusShelterDoorBlock) {
             trafficengine$breakParticleDenominator = 8;
@@ -112,12 +127,22 @@ public class ParticleEngineMixin {
             trafficengine$breakParticleDenominator = previousDenominator;
             trafficengine$breakParticleIndex = previousIndex;
             trafficengine$railingSprite=previousSprite;
+            trafficengine$mesh = previousMesh;
+            trafficengine$meshIndex = previousMeshIndex;
         }
     }
 
     // Distribute the retained particles evenly for each configured reduction.
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V", at = @At("HEAD"), cancellable = true)
     private void trafficengine$skipSomeBreakParticles(Particle particle, CallbackInfo ci) {
+        if (trafficengine$mesh) {
+            if (trafficengine$breakParticleIndex++ * 69 % 100 >= 69) {
+                ci.cancel();
+            } else if ((trafficengine$meshIndex++ & 1) == 0 && particle instanceof net.minecraft.client.particle.TerrainParticle) {
+                ((ParticleSpriteAccessor)particle).trafficengine$setSprite(trafficengine$railingSprite);
+            }
+            return;
+        }
         if(trafficengine$railingSprite!=null && particle instanceof net.minecraft.client.particle.TerrainParticle)
             ((ParticleSpriteAccessor)particle).trafficengine$setSprite(trafficengine$railingSprite);
         if (trafficengine$breakParticleDenominator == 1) return;
@@ -134,6 +159,8 @@ public class ParticleEngineMixin {
     /** Use the straight variant for break particles without changing selection or collision. */
     @ModifyVariable(method = "destroy", at = @At("STORE"), ordinal = 0)
     private VoxelShape trafficengine$useStraightDestructionShape(VoxelShape shape, BlockPos pos, BlockState state) {
+        if (state.getBlock() instanceof com.destan.trafficengine.block.TemporaryPedestrianFenceBlock)
+            return state.getCollisionShape(level, pos);
         if (state.getBlock() instanceof BusShelterBlock shelter) {
             return shelter.destructionShape(state);
         }

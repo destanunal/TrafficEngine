@@ -13,6 +13,7 @@ import com.destan.trafficengine.block.data.RoadBlock;
 import com.destan.trafficengine.block.entity.ColoredBlockEntity;
 import com.destan.trafficengine.block.data.IColorBlockEntity;
 import com.destan.trafficengine.block.data.IPaintableBlock;
+import com.destan.trafficengine.block.data.PaintableRailing;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -177,7 +178,7 @@ public class BrushItem extends Item {
         BlockState state = level.getBlockState(pos);
         Player player = pContext.getPlayer();
 
-        if (player != null && player.isShiftKeyDown() && RoadPainting.hasPathSelection(nbt, level)) {
+        if (player != null && player.isShiftKeyDown() && !(state.getBlock() instanceof PaintableRailing) && RoadPainting.hasPathSelection(nbt, level)) {
             if (!level.isClientSide) {
                 RoadPainting.clearSelection(nbt);
                 ItemData.set(stack, nbt);
@@ -273,7 +274,7 @@ public class BrushItem extends Item {
                         && BrushItem.getPatternId(pContext.getItemInHand()) != 0
                         && coloredBlockEntity.getMarkingColor() != BrushItem.getColor(pContext.getItemInHand());
 
-                if (matchingRoadMarking || (!recolorRoadMarking
+                if (matchingRoadMarking || (!(block instanceof PaintableRailing) && !recolorRoadMarking
                         && level.getBlockEntity(pos) instanceof IColorBlockEntity blockEntity
                         && blockEntity.getColor() == PaintColor.getByIndex(nbt.getInt(NBT_COLOR)))) {
                     InteractionResult res = block.update(pContext);

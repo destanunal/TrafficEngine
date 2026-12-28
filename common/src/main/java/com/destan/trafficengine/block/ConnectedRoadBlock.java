@@ -30,17 +30,22 @@ public class ConnectedRoadBlock extends PaintedAsphaltBlock {
         builder.add(STYLE, STROKE, PipeBlock.NORTH, PipeBlock.EAST, PipeBlock.SOUTH, PipeBlock.WEST);
     }
     public static BlockState reconnect(BlockState state, BlockGetter level, BlockPos pos) {
+        // Explicit strokes render their saved mesh. Pipe arms are only used by the tiled auto-line models.
+        if (state.getValue(STROKE)) return state;
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockState neighbor = level.getBlockState(pos.relative(direction));
-            boolean connected = neighbor.getBlock() instanceof ConnectedRoadBlock
-                && neighbor.getValue(STYLE) == state.getValue(STYLE);
-            state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), connected);
+            state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), connects(state, neighbor));
         }
         return state;
     }
     @Override public BlockState updateShape(BlockState state, Direction direction, BlockState neighbor,
             LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
-        return reconnect(state, level, pos);
+        if (state.getValue(STROKE) || !direction.getAxis().isHorizontal()) return state;
+        return state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), connects(state, neighbor));
+    }
+
+    private static boolean connects(BlockState state, BlockState neighbor) {
+        return neighbor.getBlock() instanceof ConnectedRoadBlock && neighbor.getValue(STYLE) == state.getValue(STYLE);
     }
     @Override public BlockState rotate(BlockState state, Rotation rotation) {
         BlockState result = super.rotate(state, rotation);

@@ -25,7 +25,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.shapes.CollisionContext;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** A portable, expandable scissor barrier. */
@@ -35,63 +34,11 @@ public class RetractableBarrierBlock extends HorizontalDirectionalBlock {
     public static final BooleanProperty LEFT_CONNECTED = BooleanProperty.create("left_connected");
     public static final BooleanProperty RIGHT_CONNECTED = BooleanProperty.create("right_connected");
 
-    // A continuous panel avoids producing break particles for every scissor strut.
-    private static final VoxelShape NORTH_SOUTH_CORE_SHAPE = Block.box(-2, 2, 6.5, 18, 15, 9.5);
-    private static final VoxelShape EAST_WEST_CORE_SHAPE = Block.box(6.5, 2, -2, 9.5, 15, 18);
-    private static final VoxelShape WEST_SUPPORT_SHAPE = Shapes.or(
-        Block.box(0.75D, 2.25D, 6.5D, 2.25D, 15.5D, 9.5D),
-        Block.box(0.0D, 0.0D, 5.5D, 3.0D, 2.5D, 10.5D)
-    );
-    private static final VoxelShape EAST_SUPPORT_SHAPE = Shapes.or(
-        Block.box(13.75D, 2.25D, 6.5D, 15.25D, 15.5D, 9.5D),
-        Block.box(13.0D, 0.0D, 5.5D, 16.0D, 2.5D, 10.5D)
-    );
-    private static final VoxelShape NORTH_SUPPORT_SHAPE = Shapes.or(
-        Block.box(6.5D, 2.25D, 0.75D, 9.5D, 15.5D, 2.25D),
-        Block.box(5.5D, 0.0D, 0.0D, 10.5D, 2.5D, 3.0D)
-    );
-    private static final VoxelShape SOUTH_SUPPORT_SHAPE = Shapes.or(
-        Block.box(6.5D, 2.25D, 13.75D, 9.5D, 15.5D, 15.25D),
-        Block.box(5.5D, 0.0D, 13.0D, 10.5D, 2.5D, 16.0D)
-    );
-
-    // Both folded orientations are cached, just like the expanded collision shapes.
-    private static final VoxelShape FOLDED_NORTH_SOUTH = Shapes.or(
-        Block.box(4.5, 1.5, 6.35, 11.5, 15.5, 9.65),
-        Block.box(4, 0, 6, 6.5, 1.5, 10), Block.box(9.5, 0, 6, 12, 1.5, 10)).optimize();
-    private static final VoxelShape FOLDED_EAST_WEST = Shapes.or(
-        Block.box(6.35, 1.5, 4.5, 9.65, 15.5, 11.5),
-        Block.box(6, 0, 4, 10, 1.5, 6.5), Block.box(6, 0, 9.5, 10, 1.5, 12)).optimize();
-
-    private static final int FOLDED_SHAPE_INDEX = 2;
-    private static final double COLLISION_HEIGHT = 24;
-    private static final VoxelShape[][] SHAPES = new VoxelShape[4][3];
-    private static final VoxelShape[][] COLLISIONS = new VoxelShape[4][3];
-
-    static {
-        VoxelShape northSouthTop = Block.box(-2, 15, 6.5, 18, COLLISION_HEIGHT, 9.5);
-        VoxelShape eastWestTop = Block.box(6.5, 15, -2, 9.5, COLLISION_HEIGHT, 18);
-        VoxelShape foldedNorthSouthCollision = Shapes.or(FOLDED_NORTH_SOUTH,
-            Block.box(4.5, 15.5, 6.35, 11.5, COLLISION_HEIGHT, 9.65)).optimize();
-        VoxelShape foldedEastWestCollision = Shapes.or(FOLDED_EAST_WEST,
-            Block.box(6.35, 15.5, 4.5, 9.65, COLLISION_HEIGHT, 11.5)).optimize();
-        for (Direction facing : Direction.Plane.HORIZONTAL) {
-            int direction = facing.get2DDataValue();
-            boolean northSouth = facing.getAxis() == Direction.Axis.Z;
-            VoxelShape core = northSouth ? NORTH_SOUTH_CORE_SHAPE : EAST_WEST_CORE_SHAPE;
-            VoxelShape top = northSouth ? northSouthTop : eastWestTop;
-            boolean positiveFacing = facing == Direction.NORTH || facing == Direction.EAST;
-            Direction side = positiveFacing ? facing.getCounterClockWise() : facing.getClockWise();
-            VoxelShape oneSupport = Shapes.or(core, supportShape(side.getOpposite())).optimize();
-            VoxelShape bothSupports = Shapes.or(oneSupport, supportShape(side)).optimize();
-            SHAPES[direction][0] = bothSupports;
-            SHAPES[direction][1] = oneSupport;
-            SHAPES[direction][FOLDED_SHAPE_INDEX] = northSouth ? FOLDED_NORTH_SOUTH : FOLDED_EAST_WEST;
-            COLLISIONS[direction][0] = Shapes.or(bothSupports, top).optimize();
-            COLLISIONS[direction][1] = Shapes.or(oneSupport, top).optimize();
-            COLLISIONS[direction][FOLDED_SHAPE_INDEX] = northSouth ? foldedNorthSouthCollision : foldedEastWestCollision;
-        }
-    }
+    // Keep the selection at the visible height and preserve the passage between folded modules.
+    private static final double HEIGHT = 23;
+    private static final VoxelShape[] OPEN = {box(0, 0, 5.1, 16, HEIGHT, 10.9), box(5.1, 0, 0, 10.9, HEIGHT, 16)};
+    private static final VoxelShape FOLDED_BOX = box(5.4, 0, 5.4, 10.6, HEIGHT, 10.6);
+    private static final VoxelShape[] BLOCKING = {box(0, 0, 5.1, 16, 24, 10.9), box(5.1, 0, 0, 10.9, 24, 16)};
 
     public RetractableBarrierBlock() {
         super(BlockBehaviour.Properties.of()
@@ -110,28 +57,13 @@ public class RetractableBarrierBlock extends HorizontalDirectionalBlock {
     @Override
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         Direction facing = state.getValue(FACING);
-        return SHAPES[facing.get2DDataValue()][shapeIndex(state, facing)];
+        return state.getValue(FOLDED) ? FOLDED_BOX : OPEN[facing.getAxis() == Direction.Axis.Z ? 0 : 1];
     }
 
     @Override
     public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         Direction facing = state.getValue(FACING);
-        return COLLISIONS[facing.get2DDataValue()][shapeIndex(state, facing)];
-    }
-
-    private static int shapeIndex(BlockState state, Direction facing) {
-        if (state.getValue(FOLDED)) return FOLDED_SHAPE_INDEX;
-        boolean positiveFacing = facing == Direction.NORTH || facing == Direction.EAST;
-        return state.getValue(positiveFacing ? LEFT_CONNECTED : RIGHT_CONNECTED) ? 1 : 0;
-    }
-
-    private static VoxelShape supportShape(Direction direction) {
-        return switch (direction) {
-            case NORTH -> NORTH_SUPPORT_SHAPE;
-            case SOUTH -> SOUTH_SUPPORT_SHAPE;
-            case WEST -> WEST_SUPPORT_SHAPE;
-            default -> EAST_SUPPORT_SHAPE;
-        };
+        return state.getValue(FOLDED) ? FOLDED_BOX : BLOCKING[facing.getAxis() == Direction.Axis.Z ? 0 : 1];
     }
 
     @Override

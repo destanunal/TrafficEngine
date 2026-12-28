@@ -1,5 +1,8 @@
 package com.destan.trafficengine.item;
 
+import static com.destan.trafficengine.item.RoadStrokeGeometry.DASH_LENGTH;
+import static com.destan.trafficengine.item.RoadStrokeGeometry.DEFAULT_DASH_GAP;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,14 +106,14 @@ public final class RoadCurveGeometry {
             Lane strip=lane(path,joints,offset,thickness,guideDistance,row*bands.length+band);
             double length=strip.distance[strip.distance.length-1];
             if(style==1) {
-                int gap=dashGap==4?4:2;
+                int gap=dashGap==4?4:DEFAULT_DASH_GAP;
                 if(path.closed) {
                     // Fit whole dashes around each lane. The seam gets the same gap as every other dash.
-                    int count=(int)Math.floor(length/(2+gap));
+                    int count=(int)Math.floor(length/(DASH_LENGTH+gap));
                     if(count<1) return RoadPaintPlan.Markings.EMPTY;
                     double period=length/count;
                     for(int i=0;i<count;i++)
-                        if(!append(rowPieces,path.y,strip,i*period,i*period+2)) return RoadPaintPlan.Markings.EMPTY;
+                        if(!append(rowPieces,path.y,strip,i*period,i*period+DASH_LENGTH)) return RoadPaintPlan.Markings.EMPTY;
                 } else if (!openDashes(rowPieces, path, strip, length, gap)) {
                     return RoadPaintPlan.Markings.EMPTY;
                 }
@@ -282,7 +285,7 @@ public final class RoadCurveGeometry {
         return end.ports[sign > 0 ? stripe : end.ports.length - 1 - stripe];
     }
 
-    private static double influence(double distance) {
+    static double influence(double distance) {
         double t = Math.min(1, distance / JOIN_BLEND_LENGTH);
         return 1 - t * t * (3 - 2 * t);
     }
@@ -344,18 +347,18 @@ public final class RoadCurveGeometry {
 
     private static boolean openDashes(Map<Cell,List<Float>> output, Path path, Lane strip, double length, int gap) {
         if (path.end == null) {
-            for (double from = 0; from + 2 <= length + 1e-8; from += 2 + gap)
-                if (!append(output, path.y, strip, from, from + 2)) return false;
+            for (double from = 0; from + DASH_LENGTH <= length + 1e-8; from += DASH_LENGTH + gap)
+                if (!append(output, path.y, strip, from, from + DASH_LENGTH)) return false;
         } else if (path.start == null) {
-            for (double to = length; to > 1e-8; to -= 2 + gap)
-                if (!append(output, path.y, strip, Math.max(0, to - 2), to)) return false;
+            for (double to = length; to > 1e-8; to -= DASH_LENGTH + gap)
+                if (!append(output, path.y, strip, Math.max(0, to - DASH_LENGTH), to)) return false;
         } else if (length <= 4) {
             return append(output, path.y, strip, 0, length);
         } else {
-            int count = Math.max(2, (int)((length + gap) / (2 + gap)));
-            double step = (length - 2) / (count - 1);
+            int count = Math.max(2, (int)((length + gap) / (DASH_LENGTH + gap)));
+            double step = (length - DASH_LENGTH) / (count - 1);
             for (int i = 0; i < count; i++)
-                if (!append(output, path.y, strip, i * step, i * step + 2)) return false;
+                if (!append(output, path.y, strip, i * step, i * step + DASH_LENGTH)) return false;
         }
         return true;
     }

@@ -198,6 +198,13 @@ public final class RoadMarkingMesh {
         return new Surface(pos, LoadedRoadData.blockState(level, pos), Double.NaN);
     }
 
+    static List<RoadPatternEdges.Span> markingSpansAt(BlockGetter level, BlockPos pos, Direction edge, double surfaceHeight) {
+        BlockState state = LoadedRoadData.blockState(level, pos);
+        if (!(state.getBlock() instanceof RoadBlock) || Math.abs(height(state) - surfaceHeight) > 1e-7
+                || RoadPainting.isRoad(LoadedRoadData.blockState(level, pos.above()))) return List.of();
+        return markingSpans(level, new Surface(pos, state, surfaceHeight), edge);
+    }
+
     private static List<RoadPatternEdges.Span> markingSpans(BlockGetter level, Surface surface, Direction edge) {
         BlockState state = surface.state();
         if (!Double.isFinite(surface.height()) || !(state.getBlock() instanceof RoadBlock)) return List.of();

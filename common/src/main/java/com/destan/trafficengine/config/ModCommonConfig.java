@@ -4,12 +4,14 @@ import com.destan.trafficengine.TrafficEngine;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 public class ModCommonConfig {
-        public static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
+    private static final int DEFAULT_ROAD_WIDTH_LIMIT = 21;
+
+    public static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
     public static final ModConfigSpec SPEC;
 
     
 
-    public static final ModConfigSpec.ConfigValue<Integer> ROAD_BUILDER_MAX_DISTANCE;
+    public static final ModConfigSpec.ConfigValue<Integer> ROAD_BUILDER_MAX_ROUTE;
     public static final ModConfigSpec.ConfigValue<Integer> ROAD_BUILDER_MAX_ROAD_WIDTH;
     public static final ModConfigSpec.ConfigValue<Double> ROAD_BUILDER_MAX_SLOPE;
 
@@ -18,6 +20,11 @@ public class ModCommonConfig {
     public static final ModConfigSpec.ConfigValue<Integer> ROAD_SALT_SPEED;
     public static final ModConfigSpec.ConfigValue<Boolean> ROAD_SALT_DAMAGE;
 
+    public static int roadBuilderWidthLimit() {
+        int limit = ROAD_BUILDER_MAX_ROAD_WIDTH.get();
+        return limit == 9 ? DEFAULT_ROAD_WIDTH_LIMIT : limit;
+    }
+
     static {
         BUILDER.push(TrafficEngine.MOD_ID + "_common_config");
         
@@ -25,11 +32,11 @@ public class ModCommonConfig {
         
             
 
-        ROAD_BUILDER_MAX_DISTANCE = BUILDER.comment("The max distance in blocks the road construction tool can be used for. (Default: 32)")
-            .defineInRange("road_construction_tool.max_distance", 32, 0, 64);
+        ROAD_BUILDER_MAX_ROUTE = BUILDER.comment("Total horizontal length of the selected road segments. (Default: 256)")
+            .defineInRange("road_construction_tool.max_route_length", 256, 0, 256);
 
-        ROAD_BUILDER_MAX_ROAD_WIDTH = BUILDER.comment("Max width of roads built by the road construction tool. (Default: 9)")
-            .defineInRange("road_construction_tool.max_width", 9, 1, 15);
+        ROAD_BUILDER_MAX_ROAD_WIDTH = BUILDER.comment("Max total road width in blocks, across all lanes. A legacy value of 9 uses the current default (21).")
+            .defineInRange("road_construction_tool.max_width", DEFAULT_ROAD_WIDTH_LIMIT, 1, 31);
         
         ROAD_BUILDER_MAX_SLOPE = BUILDER.comment("Max slope of roads built by the road construction tool. (Default: 4.0)")
             .define("road_construction_tool.max_slope", 4.0D);

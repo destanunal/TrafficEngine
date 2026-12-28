@@ -169,11 +169,11 @@ public class ClientInit {
 
         {
             ColorHandlerRegistry.registerBlockColors((state,world,pos,index) -> {
-                if (world == null || pos == null || index != 0) return 0xFFFFFFFF;
+                if (world == null || pos == null || (index != 0 && index != 1)) return 0xFFFFFFFF;
                 if (state.getValue(com.destan.trafficengine.block.PedestrianRailingBlock.GRAY)) return 0xFFFFFFFF;
                 if (com.destan.trafficengine.util.LoadedRoadData.blockEntity(world,pos)
                         instanceof com.destan.trafficengine.block.entity.RailingPaintBlockEntity paint) {
-                    var color = paint.getColor();
+                    var color = paint.colorForQuad(index);
                     return com.destan.trafficengine.block.entity.RailingPaintBlockEntity.tint(false,color);
                 }
                 return com.destan.trafficengine.block.entity.RailingPaintBlockEntity.tint(false,com.destan.trafficengine.data.PaintColor.NONE);

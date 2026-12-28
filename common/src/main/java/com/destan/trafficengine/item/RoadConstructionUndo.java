@@ -50,7 +50,7 @@ public final class RoadConstructionUndo {
     private RoadConstructionUndo() {}
 
     public record Change(BlockPos pos, BlockState before, CompoundTag data, BlockState after,
-                         Item placedMaterial, int spent) {}
+                         Item placedMaterial, int spent, float[] marking) {}
 
     private record Operation(ResourceKey<Level> dimension, List<Change> changes, boolean blocked) {}
 
@@ -68,7 +68,7 @@ public final class RoadConstructionUndo {
         }
 
         public Change capture(ServerLevel level, BlockPos pos, BlockState before, BlockState after,
-                              Item material, int spent) {
+                              Item material, int spent, float[] marking) {
             if (blocked) return null;
             Block block = before.getBlock();
             // Linked structures and container inventories cannot be recreated from one cell.
@@ -82,7 +82,7 @@ public final class RoadConstructionUndo {
                 data = BlueprintUndo.snapshot(level, pos);
                 if (data == null || data.sizeInBytes() > MAX_DATA_BYTES - dataBytes) return null;
             }
-            return new Change(pos.immutable(), before, data, after, material, spent);
+            return new Change(pos.immutable(), before, data, after, material, spent, marking);
         }
 
         public void record(Change change) {
@@ -141,7 +141,8 @@ public final class RoadConstructionUndo {
         for (Change change : operation.changes) {
             if (!level.isLoaded(change.pos) || !level.mayInteract(player, change.pos)
                     || !player.mayUseItemAt(change.pos, Direction.UP, tool)
-                    || level.getBlockState(change.pos) != change.after) {
+                    || !RoadConstructionTool.matchesPlannedRoad(level, change.pos,
+                        level.getBlockState(change.pos), change.after, change.marking)) {
                 message(player, "unavailable");
                 return;
             }
@@ -162,7 +163,7 @@ public final class RoadConstructionUndo {
 
         int restored = 0;
         for (Change change : operation.changes) {
-            if (!level.setBlock(change.pos, change.before, WRITE_FLAGS)) {
+            if (level.getBlockState(change.pos) != change.before && !level.setBlock(change.pos, change.before, WRITE_FLAGS)) {
                 rollback(level, operation.changes, restored);
                 message(player, "unavailable");
                 return;
@@ -240,6 +241,7 @@ public final class RoadConstructionUndo {
         for (int i = restored - 1; i >= 0; i--) {
             Change change = changes.get(i);
             level.setBlock(change.pos, change.after, WRITE_FLAGS);
+            RoadConstructionTool.applyRoadMarking(level, change.pos, change.marking);
         }
         updateNeighbors(level, changes, restored);
     }

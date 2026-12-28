@@ -89,7 +89,7 @@ public final class SlopedPedestrianRailingBlock extends HorizontalDirectionalBlo
         // Merge legacy paint normalization with terrain adjustment into one state update.
         if(updated.getValue(GRAY)
                 && world.getBlockEntity(pos) instanceof com.destan.trafficengine.block.entity.RailingPaintBlockEntity paint
-                && paint.getColor()!=com.destan.trafficengine.data.PaintColor.NONE)
+                && paint.hasPaint())
             updated=updated.setValue(GRAY,false);
         if(updated!=state)world.setBlockAndUpdate(pos,updated);
     }

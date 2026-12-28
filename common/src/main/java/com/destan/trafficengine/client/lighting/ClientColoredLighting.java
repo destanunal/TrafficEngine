@@ -15,6 +15,9 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -23,6 +26,13 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 public final class ClientColoredLighting {
     private static final boolean ENABLED = !Boolean.getBoolean("trafficengine.disableColoredLighting");
     private static final int MAX_SOURCES = 2048;
+    private static final int OCCLUSION_RADIUS = 16;
+    private static final int MAX_OCCLUSION_CHANGES = 4096;
+    private static final Long2ObjectOpenHashMap<LongOpenHashSet> OCCLUSION = new Long2ObjectOpenHashMap<>();
+    private static final long[] SMALL_OCCLUSION = new long[4];
+    private static ClientLevel occlusionLevel;
+    private static int changedOccluders;
+    private static boolean allSourcesDirty;
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final class Source {
         final BlockEntity entity;
@@ -45,10 +55,62 @@ public final class ClientColoredLighting {
         if (world!=level) { SOURCES.clear(); COLORS.clear(); world=level; skyDarken=-1; }
         if (SOURCES.size() < MAX_SOURCES || SOURCES.containsKey(entity)) SOURCES.computeIfAbsent(entity,Source::new);
     }
-    public static void blockChanged(BlockPos pos) {
-        if (!ENABLED) return;
-        for (Source source:SOURCES.values()) if (source.entity.getBlockPos().distManhattan(pos)<=16) source.dirty=true;
+    public static void blockChanged(ClientLevel level, BlockPos pos) {
+        if (!ENABLED || SOURCES.isEmpty()) return;
+        if (occlusionLevel != level) clearOcclusion(level);
+        queueOccluder(pos);
     }
+
+    private static void queueOccluder(BlockPos pos) {
+        if (allSourcesDirty) return;
+        long packed = pos.asLong();
+        if (changedOccluders < SMALL_OCCLUSION.length) {
+            for (int i = 0; i < changedOccluders; i++) if (SMALL_OCCLUSION[i] == packed) return;
+            SMALL_OCCLUSION[changedOccluders++] = packed;
+            return;
+        }
+        if (changedOccluders == SMALL_OCCLUSION.length && OCCLUSION.isEmpty()) {
+            for (long first : SMALL_OCCLUSION)
+                OCCLUSION.computeIfAbsent(SectionPos.asLong(BlockPos.of(first)), key -> new LongOpenHashSet()).add(first);
+        }
+        if (OCCLUSION.computeIfAbsent(SectionPos.asLong(pos), key -> new LongOpenHashSet()).add(packed)
+                && ++changedOccluders == MAX_OCCLUSION_CHANGES) {
+            OCCLUSION.clear();
+            allSourcesDirty = true;
+        }
+    }
+
+    private static void clearOcclusion(ClientLevel level) {
+        OCCLUSION.clear();
+        changedOccluders = 0;
+        allSourcesDirty = false;
+        occlusionLevel = level;
+    }
+
+    private static boolean occlusionChangedNear(BlockPos pos) {
+        if (allSourcesDirty) return true;
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        if (changedOccluders <= SMALL_OCCLUSION.length) {
+            for (int i = 0; i < changedOccluders; i++) if (nearOccluder(x, y, z, SMALL_OCCLUSION[i])) return true;
+            return false;
+        }
+        for (int sx = (x - OCCLUSION_RADIUS) >> 4; sx <= (x + OCCLUSION_RADIUS) >> 4; sx++) {
+            for (int sy = (y - OCCLUSION_RADIUS) >> 4; sy <= (y + OCCLUSION_RADIUS) >> 4; sy++) {
+                for (int sz = (z - OCCLUSION_RADIUS) >> 4; sz <= (z + OCCLUSION_RADIUS) >> 4; sz++) {
+                    var positions = OCCLUSION.get(SectionPos.asLong(sx, sy, sz));
+                    if (positions == null) continue;
+                    for (var it = positions.iterator(); it.hasNext();)
+                        if (nearOccluder(x, y, z, it.nextLong())) return true;
+                }
+            }
+        }
+        return false;
+    }
+    private static boolean nearOccluder(int x, int y, int z, long cell) {
+        return Math.abs(x - BlockPos.getX(cell)) + Math.abs(y - BlockPos.getY(cell))
+            + Math.abs(z - BlockPos.getZ(cell)) <= OCCLUSION_RADIUS;
+    }
+
     private static int emission(BlockEntity entity) {
         int rgb=singleEmission(entity);
         return entity instanceof com.destan.trafficengine.block.entity.DoubleTrafficLightBlockEntity light
@@ -120,13 +182,15 @@ public final class ClientColoredLighting {
     }
     public static void tick(Minecraft mc) {
         if (!ENABLED) return;
+        if (occlusionLevel != mc.level) clearOcclusion(mc.level);
         if(mc.level!=world) { SOURCES.clear();COLORS.clear();world=mc.level;skyDarken=-1;return; }
         if(world==null)return;
-        if(SOURCES.isEmpty()){skyDarken=world.getSkyDarken();return;}
+        if(SOURCES.isEmpty()){clearOcclusion(world);skyDarken=world.getSkyDarken();return;}
         boolean publish=false;int rebuilt=0;Map<BlockPos,Integer> dirty=null;
         for(Iterator<Source> it=SOURCES.values().iterator();it.hasNext();) {
             Source source=it.next();BlockPos pos=source.entity.getBlockPos();
             if(source.entity.isRemoved() || source.entity.getLevel()!=world || !world.isLoaded(pos)) { it.remove();COLORS.remove(source);if(dirty==null)dirty=new HashMap<>();dirty.merge(pos,RgbLightMath.maximum(Math.max(0,source.rgb))+1,Math::max);publish=true;continue; }
+            if (!source.dirty && changedOccluders != 0 && occlusionChangedNear(pos)) source.dirty = true;
             int rgb=emission(source.entity);
             if((source.dirty || source.rgb!=rgb) && rebuilt<8) {
                 if(dirty==null)dirty=new HashMap<>();
@@ -136,6 +200,7 @@ public final class ClientColoredLighting {
                 COLORS.replace(source,propagate(world,pos,rgb,front));source.rgb=rgb;source.dirty=false;rebuilt++;publish=true;
             }
         }
+        if (changedOccluders != 0) clearOcclusion(world);
         if(publish) {
             COLORS.publish();
             dirty.forEach(ClientColoredLighting::invalidate);

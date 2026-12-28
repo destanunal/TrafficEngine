@@ -25,8 +25,8 @@ public final class PedestrianRailingGateBlock extends FenceGateBlock implements 
     static {
         VoxelShape posts=Shapes.or(box(0,0,7,2,16,9),box(14,0,7,16,16,9));
         for(int down=0;down<2;down++)for(int open=0;open<2;open++) {
-            double bottom=down==1?0:2.5;
-            VoxelShape north=Shapes.or(posts,open==0?box(2,bottom,7.35,14,16,8.65):box(1.35,bottom,8,2.65,16,20)).optimize();
+            VoxelShape north = open == 0 ? box(0,0,6.75,16,16,9.25)
+                : Shapes.or(box(0,0,6.75,3,16,20), box(14,0,6.75,16,16,9.25)).optimize();
             for(Direction dir:Direction.Plane.HORIZONTAL)OUTLINES[down][open][dir.get2DDataValue()]=RailingGeometry.rotate(north,dir);
         }
     }
@@ -48,10 +48,11 @@ public final class PedestrianRailingGateBlock extends FenceGateBlock implements 
     @Override public BlockState getStateForPlacement(BlockPlaceContext context){
         BlockState state=super.getStateForPlacement(context);
         if(state==null)return null;
+        state = state.setValue(FACING, context.getHorizontalDirection().getOpposite());
         Level world=context.getLevel();BlockPos pos=context.getClickedPos();
         BlockState adjacent=world.getBlockState(pos.below());
         if(!joins(state,adjacent))adjacent=world.getBlockState(pos.above());
-        if(joins(state,adjacent))state=state.setValue(OPEN,adjacent.getValue(OPEN)).setValue(GRAY,adjacent.getValue(GRAY)).setValue(POWERED,adjacent.getValue(POWERED));
+        if(joins(state,adjacent))state=state.setValue(OPEN,adjacent.getValue(OPEN)).setValue(POWERED,adjacent.getValue(POWERED));
         return connections(state,world,pos);
     }
     @Override public BlockState updateShape(BlockState state,Direction side,BlockState other,LevelAccessor world,BlockPos pos,BlockPos from){

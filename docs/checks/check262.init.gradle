@@ -1,0 +1,15 @@
+gradle.projectsEvaluated {
+ def common=rootProject.project(':common')
+ def compiler=common.tasks.register('compile262Check',JavaCompile) {
+  dependsOn common.tasks.named('compileJava')
+  source new File(rootProject.projectDir,'docs/checks/Barrier262Check.java'), new File(rootProject.projectDir,'docs/checks/RoadPlanRegressionCheck.java'), new File(rootProject.projectDir,'docs/checks/LightVolume191Check.java')
+  classpath=common.sourceSets.main.compileClasspath+common.sourceSets.main.output
+  destinationDirectory=common.layout.buildDirectory.dir('checks262')
+ }
+ common.tasks.register('check262',JavaExec) {
+  dependsOn compiler
+  classpath=common.files(compiler.flatMap {it.destinationDirectory})+common.sourceSets.main.compileClasspath+common.sourceSets.main.output
+  mainClass='Barrier262Check'
+  workingDir = common.layout.buildDirectory.get().asFile
+ }
+}

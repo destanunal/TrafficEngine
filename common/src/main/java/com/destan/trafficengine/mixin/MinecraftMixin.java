@@ -6,7 +6,7 @@ import com.destan.trafficengine.item.BrushItem;
 import com.destan.trafficengine.network.NetworkDirection;
 import com.destan.trafficengine.network.packets.cts.RailingPaintErasePacket;
 import com.destan.trafficengine.registry.ModNetworkManager;
-import net.minecraft.core.BlockPos;
+import com.destan.trafficengine.block.data.RailingPaintSection;
 import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -21,20 +21,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MinecraftMixin {
 
     @Unique
-    private BlockPos trafficengine$brushRailing() {
+    private BlockHitResult trafficengine$brushRailing() {
         Minecraft mc=(Minecraft)(Object)this;
         if (mc.player==null || mc.level==null || !(mc.player.getMainHandItem().getItem() instanceof BrushItem)
                 || !(mc.hitResult instanceof BlockHitResult hit)
                 || !(mc.level.getBlockState(hit.getBlockPos()).getBlock() instanceof PaintableRailing)) return null;
-        return hit.getBlockPos();
+        return hit;
     }
     @Inject(method="startAttack",at=@At("HEAD"),cancellable=true)
     private void trafficengine$eraseRailing(CallbackInfoReturnable<Boolean> ci) {
-        var pos=trafficengine$brushRailing();
-        if (pos==null) return;
-        ((Minecraft)(Object)this).player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-        ModNetworkManager.ERASE_RAILING_PAINT.send(
-            NetworkDirection.C2S,new RailingPaintErasePacket(pos));
+        BlockHitResult hit = trafficengine$brushRailing();
+        if (hit == null) return;
+        Minecraft mc = (Minecraft)(Object)this;
+        var pos = hit.getBlockPos();
+        var section = mc.player.isShiftKeyDown()
+            ? RailingPaintSection.at(mc.level.getBlockState(pos), pos, hit.getLocation())
+            : RailingPaintSection.ALL;
+        mc.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        ModNetworkManager.ERASE_RAILING_PAINT.send(NetworkDirection.C2S, new RailingPaintErasePacket(pos, section));
         ci.setReturnValue(true);
     }
     @Inject(method="continueAttack",at=@At("HEAD"),cancellable=true)
