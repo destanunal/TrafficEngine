@@ -7,8 +7,34 @@ import java.lang.reflect.Proxy;
 import java.util.concurrent.atomic.AtomicInteger;
 public final class LightVolume191Check {
     static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    private static void checkOcclusionBatch() throws Exception {
+        var type = ClientColoredLighting.class;
+        var queue = type.getDeclaredMethod("queueOccluder", BlockPos.class);
+        var affected = type.getDeclaredMethod("occlusionChangedNear", BlockPos.class);
+        var clear = type.getDeclaredMethod("clearOcclusion", net.minecraft.client.multiplayer.ClientLevel.class);
+        var count = type.getDeclaredField("changedOccluders");
+        queue.setAccessible(true);
+        affected.setAccessible(true);
+        clear.setAccessible(true);
+        count.setAccessible(true);
+
+        BlockPos hit = new BlockPos(-17, 63, 15);
+        queue.invoke(null, hit);
+        queue.invoke(null, hit);
+        check(count.getInt(null) == 1, "Changing one position twice queues it once");
+        check((boolean)affected.invoke(null, hit.offset(16, 0, 0)), "Boundary source is invalidated");
+        check(!(boolean)affected.invoke(null, hit.offset(16, 0, 1)), "Manhattan radius is unchanged");
+        for (int i = 0; i < 5; i++) queue.invoke(null, new BlockPos(60 + i * 16, -5, -50));
+        check((boolean)affected.invoke(null, hit.offset(0, 0, 16)), "Batch lookup reaches neighbouring sections");
+        check(!(boolean)affected.invoke(null, BlockPos.ZERO), "Unrelated sections do not rebuild");
+        clear.invoke(null, new Object[]{null});
+        check(!(boolean)affected.invoke(null, hit), "Pending world changes are cleared");
+        System.out.println("Occlusion batching: duplicate, negative-coordinate, section-boundary and unrelated-source checks passed.");
+    }
+
     public static void main(String[] args)throws Exception {
         net.minecraft.SharedConstants.tryDetectVersion();net.minecraft.server.Bootstrap.bootStrap();
+        checkOcclusionBatch();
         AtomicInteger reads=new AtomicInteger();
         BlockAndTintGetter air=(BlockAndTintGetter)Proxy.newProxyInstance(LightVolume191Check.class.getClassLoader(),new Class<?>[]{BlockAndTintGetter.class},(p,m,a)->{
             if(m.getName().equals("getBlockState")){reads.incrementAndGet();return Blocks.AIR.defaultBlockState();}

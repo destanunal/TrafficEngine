@@ -1,6 +1,5 @@
 package com.destan.trafficengine.network.packets.cts;
 
-import java.util.Map.Entry;
 import com.destan.trafficengine.config.ModCommonConfig;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -16,6 +15,8 @@ import com.destan.trafficengine.util.ScheduledTask;
 import com.destan.trafficengine.util.ScheduledTask.ScheduledTaskContext;
 import com.destan.trafficengine.TrafficEngine;
 import com.destan.trafficengine.block.data.RoadType;
+import com.destan.trafficengine.block.ConnectedRoadBlock;
+import net.minecraft.tags.BlockTags;
 import com.destan.trafficengine.item.RoadConstructionTool;
 import com.destan.trafficengine.item.RoadConstructionTool.RoadBuildingData;
 import com.destan.trafficengine.item.RoadConstructionUndo;
@@ -93,32 +94,30 @@ public class RoadBuilderBuildRoadPacket extends NetworkPacketData {
         if (sender.getCooldowns().isOnCooldown(item.getItem()) || RoadConstructionUndo.isBuilding(sender)) return;
         if (packet.pos1 == null || packet.pos2 == null || packet.roadType == null
                 || packet.roadType == RoadType.NONE || packet.roadWidth < 1
-                || packet.roadWidth > ModCommonConfig.ROAD_BUILDER_MAX_ROAD_WIDTH.get()
+                || packet.roadWidth > ModCommonConfig.roadBuilderWidthLimit()
                 || !packet.pos1.dimension.equals(level.dimension().location())
                 || !packet.pos2.dimension.equals(level.dimension().location())) return;
-        PacketStatus validity = RoadConstructionTool.isLineValid(packet.pos1.getLocationVec3(), packet.pos2.getLocationVec3());
-        if (validity.flag() != PacketStatus.FLAG_OK) {
+        var tag = RoadConstructionTool.settings(item);
+        var path = RoadConstructionTool.points(tag);
+        if (path.size() < 2 || !packet.pos1.equals(path.get(0)) || !packet.pos2.equals(path.get(path.size() - 1))) return;
+        boolean flat = !tag.getBoolean(RoadConstructionTool.GRADE);
+        PacketStatus validity = RoadConstructionTool.validate(path, level, flat);
+        if (!validity.noIssues()) {
             sender.displayClientMessage(RoadConstructionTool.selectionError(validity).withStyle(ChatFormatting.RED), true);
             return;
         }
-
+        var line = RoadConstructionTool.trace(path, !tag.getBoolean(RoadConstructionTool.ANGULAR), flat);
+        int lanes = tag.getInt(RoadConstructionTool.LANES);
+        if (lanes < 1 || lanes > 8 || packet.roadWidth % lanes != 0) lanes = 1;
+        int paintedLanes = tag.getBoolean(RoadConstructionTool.AUTOMATIC_MARKINGS) ? lanes : 0;
         final RoadBuildingData buildingData = RoadConstructionTool.prepareRoadBuilding(
-            level,
-            sender,
-            hand,
-            item,
-            packet.pos1.getLocationVec3(),
-            packet.pos2.getLocationVec3(), 
-            packet.roadWidth,
-            packet.replaceBlocks,
-            packet.roadType
-        );
+            level, sender, hand, item, line, packet.roadWidth, packet.replaceBlocks, packet.roadType, paintedLanes);
 
         if (buildingData.blocks.isEmpty()) return;
-        RoadConstructionTool.clearSelection(item, true, true);
+        RoadConstructionTool.clearSelection(item);
         sender.getInventory().setChanged();
         var undo = RoadConstructionUndo.start(sender);
-        ScheduledTask.create(buildingData, level, RoadConstructionTool.BUILD_DELAY_TICKS, buildingData.blocks.size(),
+        ScheduledTask.create(buildingData, level, 1, buildingData.blocks.size(),
             (data, task) -> run(data, task, undo));
     }
 
@@ -129,34 +128,54 @@ public class RoadBuilderBuildRoadPacket extends NetworkPacketData {
             return stop(data, undo, null);
         }
         boolean creative = player.isCreative();
-        for (Entry<BlockPos, Integer> block : data.blocks.get(context.iteration()).entrySet()) {
+        long deadline = System.nanoTime() + 2_000_000;
+        int work = 0, checked = 0;
+        while (data.nextBlock < data.blocks.size()) {
+            var block = data.blocks.get(data.nextBlock);
+            float[] marking = data.markings.getOrDefault(block.pos(), RoadConstructionTool.NO_MARKING);
+            int cost = marking.length == 0 ? 1 : 2;
+            if (work + cost > RoadConstructionTool.BUILD_WORK_PER_TICK
+                    || checked != 0 && (checked & 3) == 0 && System.nanoTime() >= deadline) return true;
+            data.nextBlock++;
+            checked++;
+            work += cost;
             ItemStack tool = player.getItemInHand(data.hand);
             if (tool.isEmpty() || !tool.is(data.toolItem)) return stop(data, undo, "tool_changed");
-            BlockPos pos = block.getKey();
+            BlockPos pos = block.pos();
             if (!level.hasChunkAt(pos)) return stop(data, undo, "area_unloaded");
+            if (!player.mayBuild() || !level.mayInteract(player, pos)) return stop(data, undo, "protected");
             BlockState existing = level.getBlockState(pos);
             if (!data.replaceBlocks && !existing.isAir()) continue;
             if (creative
                     ? existing.getBlock().defaultDestroyTime() == Block.INDESTRUCTIBLE
                     : !((RoadConstructionTool)tool.getItem()).canReplaceBlock(existing)) continue;
 
-            int layers = block.getValue();
-            boolean slope = layers > 0 && layers < 8;
+            int layers = block.layers();
+            BlockState plain = RoadConstructionTool.replacementState(data.roadType, layers);
+            BlockState replacement = RoadConstructionTool.withMarking(plain, data.roadType, layers, marking);
+            if (RoadConstructionTool.matchesPlannedRoad(level, pos, existing, replacement, marking)) continue;
+            boolean paintOnly = RoadConstructionTool.canMarkInPlace(existing, plain, replacement, marking);
+            if (replacement.getBlock() instanceof ConnectedRoadBlock)
+                replacement = ConnectedRoadBlock.reconnect(replacement, level, pos);
+
+            boolean slope = layers < 8;
             Item material = (slope ? data.roadType.getSlope() : data.roadType.getBlock()).asItem();
-            int needed = slope ? layers : 1;
-            BlockState replacement = RoadConstructionTool.replacementState(data.roadType, layers);
-            if (existing.equals(replacement)) continue;
-            if (!creative && player.getInventory().countItem(material) < needed) {
+            int needed = paintOnly ? 0 : slope ? layers : 1;
+            if (!creative && needed > 0 && player.getInventory().countItem(material) < needed)
                 return stop(data, undo, "materials_missing");
-            }
-            var change = undo.capture(level, pos, existing, replacement, material, creative ? 0 : needed);
-            boolean removed = level.destroyBlock(pos, !creative);
-            if (!level.setBlockAndUpdate(pos, replacement)) {
+
+            var change = undo.capture(level, pos, existing, replacement, material, creative ? 0 : needed, marking);
+            // A creative-mode soil replacement only needs one block change.
+            boolean direct = existing.isAir() || creative && existing.is(BlockTags.DIRT)
+                && !existing.hasBlockEntity() && level.isEmptyBlock(pos.above());
+            boolean removed = !paintOnly && !direct && level.destroyBlock(pos, !creative);
+            if ((!paintOnly || existing != replacement) && !level.setBlockAndUpdate(pos, replacement)) {
                 if (removed) undo.record(null);
                 continue;
             }
+            RoadConstructionTool.applyRoadMarking(level, pos, marking);
             undo.record(change);
-            if (!creative) {
+            if (!creative && needed > 0) {
                 consumeMaterial(player, material, needed);
                 boolean[] broke = {false};
                 tool.hurtAndBreak(1, player, holder -> {
@@ -166,16 +185,12 @@ public class RoadBuilderBuildRoadPacket extends NetworkPacketData {
                 if (broke[0]) return stop(data, undo, "tool_broken");
             }
         }
-        if (context.iteration() >= data.blocks.size() - 1) {
-            undo.finish();
-            player.getCooldowns().removeCooldown(data.toolItem);
-            if (level.dimension().location().equals(BuiltinDimensionTypes.NETHER.location())) {
-                ModUtils.giveAdvancement(player, TrafficEngine.MOD_ID, "highway_to_hell", "req");
-            } else if (level.dimension().location().equals(BuiltinDimensionTypes.END.location())) {
-                ModUtils.giveAdvancement(player, TrafficEngine.MOD_ID, "final_destination", "req");
-            }
+        if (level.dimension().location().equals(BuiltinDimensionTypes.NETHER.location())) {
+            ModUtils.giveAdvancement(player, TrafficEngine.MOD_ID, "highway_to_hell", "req");
+        } else if (level.dimension().location().equals(BuiltinDimensionTypes.END.location())) {
+            ModUtils.giveAdvancement(player, TrafficEngine.MOD_ID, "final_destination", "req");
         }
-        return true;
+        return stop(data, undo, null);
     }
 
     private static void consumeMaterial(ServerPlayer player, Item material, int count) {

@@ -32,10 +32,11 @@ public final class StreetLampTargeting {
     public static HitResult pick(Entity camera, double reach, float partialTick, HitResult vanilla) {
         Vec3 from = camera.getEyePosition(partialTick);
         Level level = camera.level();
+        HitResult barrier = TallBarrierTargeting.pick(level, from, vanilla);
         List<BlockPos> nearby = nearbyEquipment(level, from, reach);
-        if (nearby.isEmpty()) return vanilla;
+        if (nearby.isEmpty()) return barrier;
         Vec3 to = from.add(camera.getViewVector(partialTick).scale(reach));
-        return pick(level, from, to, CollisionContext.of(camera), vanilla, nearby);
+        return pick(level, from, to, CollisionContext.of(camera), barrier, nearby);
     }
 
     private static List<BlockPos> nearbyEquipment(Level level, Vec3 eye, double reach) {
@@ -105,7 +106,8 @@ public final class StreetLampTargeting {
     public static BlockHitResult interactionHit(BlockGetter level, BlockHitResult hit) {
         BlockPos pos = hit.getBlockPos();
         var state = level.getBlockState(pos);
-        if (!extended(state)) return hit;
+        if (!extended(state) && !(state.getBlock() instanceof com.destan.trafficengine.block.RetractableBarrierBlock
+                || state.getBlock() instanceof com.destan.trafficengine.block.TemporaryPedestrianFenceBlock)) return hit;
         Vec3 location = hit.getLocation();
         double x = Mth.clamp(location.x, pos.getX(), pos.getX() + 1);
         // A fully lowered button sits below its own cell. The server accepts up

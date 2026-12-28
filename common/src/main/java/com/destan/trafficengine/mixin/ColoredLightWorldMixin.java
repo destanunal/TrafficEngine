@@ -16,7 +16,7 @@ public abstract class ColoredLightWorldMixin {
         at=@At(value="INVOKE",target="Lnet/minecraft/world/level/chunk/LevelChunk;setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;"))
     private BlockState trafficengine$occlusionChanged(BlockState previous, BlockPos pos, BlockState updated, int flags, int limit) {
         if (previous != null && (Object)this instanceof ClientLevel world
-                && previous.isSolidRender(world,pos) != updated.isSolidRender(world,pos)) ClientColoredLighting.blockChanged(pos);
+                && previous.isSolidRender(world,pos) != updated.isSolidRender(world,pos)) ClientColoredLighting.blockChanged(world, pos);
         if(previous!=null&&previous!=updated&&(Object)this instanceof ClientLevel)com.destan.trafficengine.client.BlueprintPreview.invalidate(pos);
         return previous;
     }

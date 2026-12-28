@@ -2,64 +2,105 @@ package com.destan.trafficengine.block.entity;
 
 import com.destan.trafficengine.block.PedestrianRailingBlock;
 import com.destan.trafficengine.block.data.IColorBlockEntity;
+import com.destan.trafficengine.block.data.RailingPaintSection;
 import com.destan.trafficengine.data.PaintColor;
 import com.destan.trafficengine.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** One persisted dye value, no ticker, renderer, mesh cache or neighbour scans. */
+/** One shared paint entity per railing block. Paint changes invalidate only that model. */
 public final class RailingPaintBlockEntity extends SyncedBlockEntity implements IColorBlockEntity {
-    private volatile PaintColor color = PaintColor.NONE;
+    private static final String NBT_INFILL = "infill_color";
+    private static final int BARE_METAL = 0xFFA2A4A6;
+    private record Coat(PaintColor frame, PaintColor infill) {
+        boolean isBare() { return frame == PaintColor.NONE && infill == PaintColor.NONE; }
+    }
+    private static final Coat BARE = new Coat(PaintColor.NONE, PaintColor.NONE);
+    private volatile Coat coat = BARE;
+
     public RailingPaintBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.RAILING_PAINT_BLOCK_ENTITY.get(), pos, state);
     }
+
     @Override public void setLevel(net.minecraft.world.level.Level world) {
         super.setLevel(world);
         schedulePaintVariant();
     }
+
     private void schedulePaintVariant() {
-        // Defer old-data conversion until after chunk loading; no world mutation in load().
-        if (level != null && !level.isClientSide && color != PaintColor.NONE
-                && getBlockState().getValue(PedestrianRailingBlock.GRAY))
-            level.scheduleTick(worldPosition,getBlockState().getBlock(),1);
+        // Old saves can contain dye on a gray block state. Normalize it after loading.
+        if (level != null && !level.isClientSide && hasPaint() && getBlockState().getValue(PedestrianRailingBlock.GRAY))
+            level.scheduleTick(worldPosition, getBlockState().getBlock(), 1);
     }
-    /** A state packet may arrive before its dye packet; keep that short gap neutral. */
+
+    public boolean hasPaint() { return !coat.isBare(); }
+
     public static int tint(boolean gray, PaintColor color) {
-        return gray ? 0xFFFFFFFF : color == PaintColor.NONE ? 0xFF797979 : color.getTextureARGB();
+        if (gray) return 0xFFFFFFFF;
+        return color == PaintColor.NONE ? BARE_METAL : color.getTextureARGB();
     }
-    @Override public PaintColor getColor() { return color; }
+
+    public PaintColor colorForQuad(int index) {
+        Coat current = coat;
+        return index == 1 ? current.infill() : current.frame();
+    }
+
+    @Override public PaintColor getColor() {
+        Coat current = coat;
+        return current.frame() == PaintColor.NONE ? current.infill() : current.frame();
+    }
+
     @Override public void setColor(PaintColor value) {
-        if (level == null || level.isClientSide || value == null) return;
+        paint(RailingPaintSection.ALL, value);
+    }
+
+    public boolean paint(RailingPaintSection section, PaintColor value) {
+        if (level == null || level.isClientSide || value == null) return false;
+        Coat current = coat;
+        PaintColor frame = section == RailingPaintSection.INFILL ? current.frame() : value;
+        PaintColor infill = section == RailingPaintSection.FRAME ? current.infill() : value;
+        boolean gray = frame == PaintColor.NONE && infill == PaintColor.NONE;
         BlockState state = getBlockState();
-        boolean gray = value == PaintColor.NONE;
-        if (color == value && state.getValue(PedestrianRailingBlock.GRAY) == gray) return;
-        color = value;
-        // Painted variants use a white tint base; unpainted variants retain standard metal.
+        if (frame == current.frame() && infill == current.infill() && state.getValue(PedestrianRailingBlock.GRAY) == gray)
+            return false;
+        coat = gray ? BARE : new Coat(frame, infill);
         if (state.getValue(PedestrianRailingBlock.GRAY) != gray)
             level.setBlockAndUpdate(worldPosition, state.setValue(PedestrianRailingBlock.GRAY, gray));
         notifyUpdate();
+        return true;
     }
+
+    private static PaintColor readColor(CompoundTag tag, String key, PaintColor fallback) {
+        if (!tag.contains(key)) return fallback;
+        int index = tag.getInt(key);
+        return index >= -1 && index <= 15 ? PaintColor.getByIndex(index) : PaintColor.NONE;
+    }
+
     @Override public void load(CompoundTag tag) {
-        PaintColor before = color;
+        Coat before = coat;
         super.load(tag);
-        int index = tag.contains(NBT_COLOR) ? tag.getInt(NBT_COLOR) : -1;
-        color = index >= -1 && index <= 15 ? PaintColor.getByIndex(index) : PaintColor.NONE;
+        PaintColor frame = readColor(tag, NBT_COLOR, PaintColor.NONE);
+        // Existing saves contain one color. Apply it to both sections.
+        PaintColor infill = readColor(tag, NBT_INFILL, frame);
+        coat = frame == PaintColor.NONE && infill == PaintColor.NONE ? BARE : new Coat(frame, infill);
         schedulePaintVariant();
         if (level != null && level.isClientSide) {
             BlockState state = getBlockState();
-            // The packet carries an explicit NONE value on erase. Apply its
-            // texture variant together with the tint, independent of packet order.
-            if (tag.contains(NBT_COLOR) && state.getValue(PedestrianRailingBlock.GRAY) != (color == PaintColor.NONE))
-                level.setBlock(worldPosition, state.setValue(PedestrianRailingBlock.GRAY, color == PaintColor.NONE), 2 | 16);
-            if (before != color) {
+            boolean gray = coat.isBare();
+            if (tag.contains(NBT_COLOR) && state.getValue(PedestrianRailingBlock.GRAY) != gray)
+                level.setBlock(worldPosition, state.setValue(PedestrianRailingBlock.GRAY, gray), 2 | 16);
+            if (!coat.equals(before)) {
                 level.sendBlockUpdated(worldPosition, state, state, 3);
                 level.setBlocksDirty(worldPosition, state, state);
             }
         }
     }
+
     @Override protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        tag.putInt(NBT_COLOR, color.getIndex());
+        Coat current = coat;
+        tag.putInt(NBT_COLOR, current.frame().getIndex());
+        if (current.frame() != current.infill()) tag.putInt(NBT_INFILL, current.infill().getIndex());
     }
 }

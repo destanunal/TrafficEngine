@@ -10,7 +10,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 public class RoadBuilderResetPacket extends NetworkPacketData {
     
-    public static final int START = 1, END = 2;
+    public static final int START = 1, END = 2, CLEAR = 3, POINT = 4;
     private int endpoint;
 
     public RoadBuilderResetPacket(PacketStatus status) {
@@ -41,12 +41,14 @@ public class RoadBuilderResetPacket extends NetworkPacketData {
         ItemStack stack = sender.getMainHandItem();
         if (!(stack.getItem() instanceof RoadConstructionTool)) stack = sender.getOffhandItem();
         if (!(stack.getItem() instanceof RoadConstructionTool)) return;
-        switch (packet.endpoint) {
-            case 0 -> RoadConstructionTool.reset(stack);
-            case START -> RoadConstructionTool.clearSelection(stack, true, false);
-            case END -> RoadConstructionTool.clearSelection(stack, false, true);
-            default -> { return; }
-        }
+        if (packet.endpoint == 0) RoadConstructionTool.reset(stack);
+        else if (packet.endpoint == CLEAR) RoadConstructionTool.clearSelection(stack);
+        else if (packet.endpoint == END) {
+            int size = RoadConstructionTool.points(RoadConstructionTool.settings(stack)).size();
+            RoadConstructionTool.removePoint(stack, size - 1);
+        } else if (packet.endpoint >= POINT) RoadConstructionTool.removePoint(stack, packet.endpoint - POINT);
+        else if (packet.endpoint == START) RoadConstructionTool.removePoint(stack, 0);
+        else return;
         sender.getInventory().setChanged();
     }
 }

@@ -256,8 +256,7 @@ public final class RoadPainting {
         // The colour/geometry setters rebuild it after both colours are assigned.
         level.setBlock(change.pos, change.state, level.isClientSide ? Block.UPDATE_INVISIBLE : Block.UPDATE_ALL);
         if (level.getBlockEntity(change.pos) instanceof ColoredBlockEntity colored) {
-            colored.setRoadColors(change.base, change.marking);
-            colored.setStrokeVertices(change.stroke, change.dashGap, change.automaticPosition);
+            colored.setRoadStroke(change.base, change.marking, change.stroke, change.dashGap, change.automaticPosition);
         }
     }
     private static Change prepare(Level level, BlockPos pos, ItemStack brush, Direction orientation,float[] stroke,PaintColor paint) {

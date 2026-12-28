@@ -51,12 +51,14 @@ public final class RailingPaintUVCheck {
                 for(Path file:files.filter(p->p.getFileName().toString().startsWith("black")).toList()){
                     var child=JsonParser.parseString(Files.readString(file)).getAsJsonObject();
                     check(child.getAsJsonObject("textures").get("metal").getAsString().equals("trafficengine:block/railing_paint"),"Every paint variant uses the guarded sprite");aliases++;
+                    if (child.getAsJsonObject("textures").has("post_metal"))
+                        check(child.getAsJsonObject("textures").get("post_metal").getAsString().equals("#metal"), "Painted posts use the same guarded sprite");
                     var geometry=child;
                     while(!geometry.has("elements"))geometry=model(assets,geometry.get("parent").getAsString().replace("trafficengine:",""));
                     for(var element:geometry.getAsJsonArray("elements"))for(var entry:element.getAsJsonObject().getAsJsonObject("faces").entrySet()){
                         var face=entry.getValue().getAsJsonObject();
-                        if(face.get("texture").getAsString().equals("#metal")){
-                            check(face.has("tintindex")&&face.get("tintindex").getAsInt()==0,"All paint surfaces retain the block dye index");faces++;
+                        if(Set.of("#metal", "#post_metal", "#lower_metal").contains(face.get("texture").getAsString())){
+                            check(face.has("tintindex")&&face.get("tintindex").getAsInt()>=0&&face.get("tintindex").getAsInt()<=1,"All paint surfaces retain the block dye index");faces++;
                         }
                     }
                 }

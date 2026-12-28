@@ -49,7 +49,7 @@ public final class Update211Check {
         for(var color:PaintColor.values()) {
             check(RailingPaintBlockEntity.tint(true,color)==0xFFFFFFFF,"Gray metal is never multiplied by a stale dye");
             int tint=RailingPaintBlockEntity.tint(false,color);
-            check(color==PaintColor.NONE ? tint==0xFF797979 : tint==color.getTextureARGB(),"Pending paint stays neutral; received dye is exact");
+            check(color==PaintColor.NONE ? tint==0xFFA2A4A6 : tint==color.getTextureARGB(),"Pending paint stays neutral; received dye is exact");
         }
         for(var color:PaintColor.values())if(color!=PaintColor.NONE)
             check(color.getTextureARGB()==color.getTextureColor().getAsARGB(),"Raw brush dye matches canonical swatch: "+color);
