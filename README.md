@@ -12,7 +12,7 @@ From residential streets to complex highway interchanges, build realistic transp
 
 Based on [TrafficCraft](https://www.curseforge.com/minecraft/mc-mods/trafficcraft), with expanded functionality and new infrastructure.
 
-[![Join the CityWorks Discord](https://media.forgecdn.net/attachments/description/1654475/description_8d3d7bb9-be40-45ef-ba7a-b5c2bbeb3934.png)](https://discord.gg/sTH8jFeQMW) [![Open the official Traffic Engine Wiki](https://destanunal.github.io/TrafficEngine-Wiki/official-wiki.png)](https://destanunal.github.io/TrafficEngine-Wiki/)
+<a href="https://discord.gg/sTH8jFeQMW"><img src="https://media.forgecdn.net/attachments/description/1654475/description_8d3d7bb9-be40-45ef-ba7a-b5c2bbeb3934.png" alt="Join the CityWorks Discord" width="250"></a> <a href="https://destanunal.github.io/TrafficEngine-Wiki/"><img src="https://destanunal.github.io/TrafficEngine-Wiki/official-wiki.png" alt="Open the official Traffic Engine Wiki" width="250"></a>
 
 ---
 
