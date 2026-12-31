@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import com.destan.trafficengine.Constants;
 import com.destan.trafficengine.block.TrafficLightBlock;
+import com.destan.trafficengine.block.data.SignalLayout;
+import com.destan.trafficengine.block.data.SignalLedSettings;
 import com.destan.trafficengine.block.data.TrafficLightColor;
 import com.destan.trafficengine.block.data.TrafficLightControlType;
 import com.destan.trafficengine.block.data.TrafficLightIcon;
@@ -48,15 +50,10 @@ import net.minecraft.world.level.block.state.BlockState;
 /** Native TE editor. Config/NBT, packets and the shared schedule editor remain unchanged. */
 public class TrafficLightConfigScreen extends TrafficEngineScreen {
     private enum Tab { GENERAL, SIGNALS, CONTROL }
-    private static final class FormWidget {
-        final AbstractWidget widget;
-        final int y;
-        FormWidget(AbstractWidget widget, int y) { this.widget = widget; this.y = y; }
-    }
-    private static final class FormLabel {
-        final Component text;
-        final int y;
-        FormLabel(Component text, int y) { this.text = text; this.y = y; }
+    private record FormLabel(Component text, int x, int y, int width, int height) {
+        FormLabel(Component text, int x, int y, int width) {
+            this(text, x, y, width, 12);
+        }
     }
 
     private final TrafficLightConfig config;
@@ -67,19 +64,18 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
     private BlockState previewState;
     private Tab tab = Tab.GENERAL;
     private final List<TEButton> chrome = new ArrayList<>();
-    private final List<TEButton> previewTools = new ArrayList<>(4);
     private int previewTint = -1;
-    private final List<FormWidget> form = new ArrayList<>();
+    private final List<AbstractWidget> form = new ArrayList<>();
     private final List<FormLabel> labels = new ArrayList<>();
     private final List<TENumberBox> numbers = new ArrayList<>();
     private TENumberBox phaseBox;
     private TEButton done;
     private int previewX, previewY, previewWidth, previewHeight;
-    private int formX, formY, formWidth, formHeight, contentHeight, scroll;
+    private int formX, formY, formWidth, formHeight;
     private float previewScale;
     private int lampX, lampY;
     private int selectedSignal = -1;
-    private boolean closed, rebuildRequested, draggingScrollbar;
+    private boolean closed, rebuildRequested;
 
     public TrafficLightConfigScreen(Level level,BlockPos pos){this(level,pos,0);}
     public TrafficLightConfigScreen(Level level, BlockPos pos, int face) {
@@ -90,24 +86,24 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
     private static Component text(String name) { return Component.translatable("gui.trafficengine.trafficlight." + name); }
     @Override protected void init() {
         rememberIdEdits();
-        layoutWindow(440, 310);
+        layoutWindow(472, 334);
+        boolean compact = windowHeight < 315;
         chrome.clear();
         form.clear();
         numbers.clear();
         previewX = left + 12;
-        previewY = top + 47;
+        previewY = top + (compact ? 40 : 47);
         previewWidth = Math.min(120, (windowWidth - 24) / 3);
-        previewHeight = windowHeight - 89;
+        previewHeight = windowHeight - (compact ? 76 : 89);
         formX = previewX + previewWidth + 12;
-        formY = top + 80;
+        formY = top + (compact ? 66 : 80);
         formWidth = left + windowWidth - 12 - formX;
         formHeight = previewY + previewHeight - formY - 3;
         int tabWidth = formWidth / 3;
         for (Tab value : Tab.values()) {
             TEButton button = addRenderableWidget(new TEButton(formX + value.ordinal() * tabWidth, previewY,
-                tabWidth - 3, 22, text("tab." + value.name().toLowerCase(java.util.Locale.ROOT)), b -> {
+                tabWidth - 3, compact ? 20 : 22, text("tab." + value.name().toLowerCase(java.util.Locale.ROOT)), b -> {
                     tab = value;
-                    scroll = 0;
                     chrome.forEach(c -> c.setSelected(false));
                     ((TEButton)b).setSelected(true);
                     rebuildForm();
@@ -125,14 +121,16 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
     }
 
     public int getSignalFace(){return config.signalFace;}
-    private void label(Component text, int y) { labels.add(new FormLabel(text, y)); }
-    private <T extends AbstractWidget> T field(T widget, int y) {
-        form.add(new FormWidget(addRenderableWidget(widget), y));
-        contentHeight = Math.max(contentHeight, y + widget.getHeight() + 5);
+    private void label(Component text, int y) {
+        labels.add(new FormLabel(text, 5, y, formWidth - 10));
+    }
+
+    private <T extends AbstractWidget> T field(T widget) {
+        form.add(addRenderableWidget(widget));
         return widget;
     }
     private TEButton button(int x, int y, int width, Component title, boolean selected, net.minecraft.client.gui.components.Button.OnPress action) {
-        TEButton button = field(new TEButton(x, formY + y, width, 20, title, action), y);
+        TEButton button = field(new TEButton(x, formY + y, width, 20, title, action));
         button.setSelected(selected);
         button.setTooltip(Tooltip.create(title));
         return button;
@@ -142,22 +140,19 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         rememberIdEdits();
         boolean restorePhaseFocus = phaseBox != null && getFocused() == phaseBox;
         int cursor = restorePhaseFocus ? phaseBox.getCursorPosition() : 0;
-        for (FormWidget entry : form) {
-            if (getFocused() == entry.widget) setFocused(null);
-            removeWidget(entry.widget);
+        for (AbstractWidget widget : form) {
+            if (getFocused() == widget) setFocused(null);
+            removeWidget(widget);
         }
         form.clear();
-        for(TEButton tool:previewTools){if(getFocused()==tool)setFocused(null);removeWidget(tool);}
-        previewTools.clear();
         labels.clear();
-        helpLines.clear();
         numbers.clear();
         phaseBox = null;
-        contentHeight = 0;
         rebuildRequested = false;
-        previewState = ModBlocks.TRAFFIC_LIGHT.get().defaultBlockState()
+        previewState = (config.led == null ? ModBlocks.TRAFFIC_LIGHT.get() : config.led).defaultBlockState()
             .setValue(TrafficLightBlock.FACING, Direction.NORTH).setValue(TrafficLightBlock.MODEL, config.model);
-        for (int i = 0; i < config.model.getLightsCount(); i++)
+        if (config.led == null) previewState = previewState.setValue(TrafficLightBlock.LAYOUT, config.layout);
+        for (int i = 0; config.led == null && i < config.model.getLightsCount(); i++)
             signalTextures[i] = TrafficLightTextureManager.getRoundResourceLocation(config.signalSymbols.icon(i,config.icon), slotColor(i));
         previewTint=-1;
         if(com.destan.trafficengine.util.SignalFaces.get(config.level,config.blockPos,config.signalFace) instanceof com.destan.trafficengine.block.data.IColorBlockEntity painted
@@ -165,32 +160,120 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
             previewTint=painted.getColor().getTextureColor().getAsARGB();
         layoutPreview();
         switch (tab) {
-            case GENERAL -> generalSettings();
-            case SIGNALS -> signalSettings();
+            case GENERAL -> {
+                if (config.led == null) generalSettings();
+                else moduleSettings();
+            }
+            case SIGNALS -> {
+                if (config.led == null) signalSettings();
+                else brightnessSettings();
+            }
             case CONTROL -> controlSettings();
         }
         if (restorePhaseFocus && phaseBox != null) {
             setFocused(phaseBox);
             phaseBox.setCursorPosition(Math.min(cursor, phaseBox.getValue().length()));
         }
-        if(tab==Tab.SIGNALS)addSymbolTools();
-        scroll = Math.min(scroll, maxScroll());
-        positionForm();
+    }
+
+    private void moduleSettings() {
+        boolean ground = config.led.isGround();
+        label(text("module"), 1);
+        int columns = ground && formHeight < 150 ? 2 : 1;
+        int cell = (formWidth - 10) / columns;
+        for (TrafficLightModel model : TrafficLightModel.values()) {
+            if (!ground && model.ordinal() / 2 != config.model.ordinal() / 2) continue;
+            int option = ground ? model.ordinal() : model.ordinal() % 2;
+            int row = 14 + option / columns * 24;
+            button(formX + 5 + option % columns * cell, row, cell - 3, text((ground ? "ground." : "pole.") + option),
+                config.model == model, b -> {
+                    config.model = model;
+                    rebuildForm();
+                });
+        }
+        if (ground) return;
+        int follow = 67;
+        label(text("follow"), follow);
+        int half = (formWidth - 10) / 2;
+        for (int i = 0; i < 2; i++) {
+            TrafficLightIcon icon = i == 0 ? TrafficLightIcon.NONE : TrafficLightIcon.PEDESTRIAN;
+            button(formX + 5 + i * half, follow + 13, half - 3, text(i == 0 ? "vehicles" : "walkers"), config.icon == icon, b -> {
+                config.icon = icon;
+                rebuildForm();
+            });
+        }
+    }
+
+    private void brightnessSettings() {
+        label(text("brightness"), 1);
+        int width = (formWidth - 10) / 5;
+        for (int i = 0; i < 5; i++) {
+            int brightness = (i + 1) * 20;
+            button(formX + 5 + i * width, 14, width - 3, Component.literal(brightness + "%"),
+                config.ledSettings.brightness() == brightness, b -> {
+                    config.ledSettings = new SignalLedSettings(brightness);
+                    rebuildForm();
+                });
+        }
+    }
+
+    private void selectLayout(SignalLayout layout) {
+        if (layout == config.layout) return;
+        config.layout = layout;
+        if (layout.modular()) {
+            config.model = TrafficLightModel.FOUR_LIGHTS;
+            config.icon = TrafficLightIcon.NONE;
+            config.type = TrafficLightType.NOCOUNTDOWN;
+            config.colors[0] = TrafficLightColor.RED;
+            config.colors[1] = layout == SignalLayout.PAIR ? TrafficLightColor.GREEN : TrafficLightColor.YELLOW;
+            config.colors[2] = layout == SignalLayout.PAIR ? TrafficLightColor.RED : TrafficLightColor.GREEN;
+            config.colors[3] = TrafficLightColor.GREEN;
+            config.customMask = com.destan.trafficengine.data.PixelPattern.EMPTY;
+            config.signalSymbols = com.destan.trafficengine.data.SignalSymbols.DEFAULT;
+            if (layout == SignalLayout.PAIR) {
+                for (int i = 0; i < 4; i++) config.signalSymbols = config.signalSymbols.with(i,
+                    i < 2 ? TrafficLightIcon.LEFT : TrafficLightIcon.RIGHT, null);
+            } else {
+                config.signalSymbols = config.signalSymbols.with(3,
+                    layout == SignalLayout.LEFT ? TrafficLightIcon.LEFT : TrafficLightIcon.RIGHT, null);
+            }
+        }
+        selectedSignal = -1;
+        rebuildForm();
     }
 
     private void generalSettings() {
-        label(text("timer_label"), 1);
-        int typeWidth = (formWidth - 11) / TrafficLightType.values().length;
+        boolean compact = formHeight < 190;
+        int spacing = compact ? 35 : 41;
+        int usable = formWidth - 10;
+        int row = 0;
+        if (config.supportsLayout) {
+            label(text("housing"), 1);
+            int cell = usable / SignalLayout.values().length;
+            for (SignalLayout layout : SignalLayout.values()) {
+                button(formX + 5 + layout.ordinal() * cell, 13, cell - 3,
+                    text("layout." + layout.getSerializedName()), config.layout == layout, b -> selectLayout(layout));
+            }
+            row += spacing;
+        }
+        if (config.layout == SignalLayout.PAIR) return;
+        boolean split = compact && !config.layout.modular();
+        int timerWidth = split ? usable / 2 : usable;
+        labels.add(new FormLabel(text("timer_label"), 5, row + 1, timerWidth - 3));
+        int typeWidth = timerWidth / TrafficLightType.values().length;
         for (TrafficLightType type : TrafficLightType.values()) {
-            button(formX + 5 + type.ordinal() * typeWidth, 14, typeWidth - 3, type.getValueTranslation(), config.type == type, b -> {
+            button(formX + 5 + type.ordinal() * typeWidth, row + 13, typeWidth - 3, type.getValueTranslation(), config.type == type, b -> {
                 config.type = type;
                 rebuildForm();
             });
         }
-        label(text("model_label"), 45);
-        int modelWidth = (formWidth - 11) / TrafficLightModel.values().length;
+        if (config.layout.modular()) return;
+        int modelX = split ? timerWidth : 0;
+        if (!split) row += spacing;
+        labels.add(new FormLabel(text("model_label"), 5 + modelX, row + 1, usable - modelX - 3));
+        int modelWidth = (usable - modelX) / TrafficLightModel.values().length;
         for (TrafficLightModel model : TrafficLightModel.values()) {
-            TEButton choice = button(formX + 5 + model.ordinal() * modelWidth, 58, modelWidth - 3,
+            TEButton choice = button(formX + 5 + modelX + model.ordinal() * modelWidth, row + 13, modelWidth - 3,
                 Component.literal(Integer.toString(model.getLightsCount())), config.model == model, b -> {
                     boolean expandTwoLights = config.model == TrafficLightModel.TWO_LIGHTS && model == TrafficLightModel.THREE_LIGHTS;
                     config.model = model;
@@ -205,34 +288,32 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
                 });
             choice.setTooltip(Tooltip.create(model.getValueTranslation()));
         }
-        label(text("icon_label"), 89);
+        row += spacing;
+        label(text("icon_label"), row);
         TrafficLightIcon[] icons = TrafficLightIcon.getAllowedForType(config.type);
-        int columns = Math.max(1, (formWidth - 10 + 4) / 30);
+        int cell = usable / icons.length;
+        int size = Math.min(cell - 2, compact ? 19 : 26);
+        int y = row + 12;
+        int start = formX + (formWidth - icons.length * cell) / 2;
         for (int i = 0; i < icons.length; i++) {
             TrafficLightIcon icon = icons[i];
-            int y = 102 + i / columns * 30;
-            IconButton choice = field(new IconButton(formX + 5 + i % columns * 30, formY + y, icon, b -> {
+            int x = start + i * cell + (cell - size) / 2;
+            IconButton choice = field(new IconButton(x, formY + y, size, icon, b -> {
                 config.icon = icon;
+                if (icon == TrafficLightIcon.PEDESTRIAN) {
+                    config.model = TrafficLightModel.TWO_LIGHTS;
+                    selectedSignal = -1;
+                }
                 config.signalSymbols = com.destan.trafficengine.data.SignalSymbols.DEFAULT;
                 config.customMask = com.destan.trafficengine.data.PixelPattern.EMPTY;
                 config.useTwoLightColors();
                 rebuildForm();
-            }), y);
+            }));
             choice.setSelected(config.customMask.isEmpty() && config.icon == icon);
         }
         Component addTitle = Component.translatable("gui.trafficengine.stencil.add_icon");
-        int addWidth = Math.min(formWidth - 10, font.width(addTitle) + 34);
-        int addX = 5 + icons.length % columns * 30;
-        int addY = 102 + icons.length / columns * 30;
-        // A labelled drawing action follows the presets, with a gap and wrapping when needed.
-        if (icons.length % columns != 0) {
-            addX += 8;
-            if (addX + addWidth > formWidth - 5) {
-                addX = 5;
-                addY += 30;
-            }
-        }
-        CustomIconButton add = field(new CustomIconButton(formX + addX, formY + addY, addWidth, addTitle), addY);
+        int addY = y + size + (compact ? 2 : 5);
+        CustomIconButton add = field(new CustomIconButton(formX + 5, formY + addY, usable, compact ? 18 : 22, addTitle));
         add.setSelected(!config.customMask.isEmpty());
     }
 
@@ -242,7 +323,7 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
     private void signalSettings() {
         for (int slot = 0; slot < config.model.getLightsCount(); slot++) {
             final int index = slot;
-            int rowStep=Math.min(62,Math.max(28,(formHeight-4)/config.model.getLightsCount()));
+            int rowStep = Math.min(62, formHeight / config.model.getLightsCount());
             int row = slot * rowStep;
             label(text("signal_number").copy().append(" " + (slot + 1)), row + 1);
             List<TrafficLightColor> allowed = new ArrayList<>();
@@ -251,20 +332,27 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
                         && color == TrafficLightColor.YELLOW) continue;
                 allowed.add(color);
             }
-            int colorWidth = (formWidth - 11) / allowed.size();
+            int colorWidth = (formWidth - 34) / allowed.size();
+            int height = Math.min(24, rowStep - 15);
+            Component title = Component.translatable("gui.trafficengine.stencil.add_drawing");
+            TEButton pencil = field(new TEButton(formX + formWidth - 28, formY + row + 13, 22, height,
+                title, b -> editSignalSymbol(index)) {
+                @Override protected void renderLabel(GuiGraphics g, int color) {
+                    TEWorkbenchIcons.draw(g, ModGuiIcons.EDIT, getX() + 3, getY() + (getHeight() - 16) / 2, color);
+                }
+            });
+            pencil.setTooltip(Tooltip.create(title));
             for (int i = 0; i < allowed.size(); i++) {
                 TrafficLightColor color = allowed.get(i);
-                SignalButton choice = field(new SignalButton(formX + 5 + i * colorWidth, formY + row + 14,
+                SignalButton choice = field(new SignalButton(formX + 5 + i * colorWidth, formY + row + 13,
                     colorWidth - 3, index, color, b -> {
                         config.colors[index] = color;
                         selectedSignal = index;
                         rebuildForm();
-                    }), row + 14);
-                choice.fitHeight(Math.max(10,Math.min(24,rowStep-18)));
+                    }));
+                choice.fitHeight(height);
                 choice.setSelected(slotColor(slot) == color);
             }
-
-
         }
     }
 
@@ -272,26 +360,13 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         selectedSignal=slot;
         minecraft.setScreen(new SignalSymbolScreen(this,slot,config.signalSymbols,value->{config.signalSymbols=value;rebuildRequested=true;}));
     }
-    private void addSymbolTools(){
-        for(int i=0;i<config.model.getLightsCount();i++){
-            final int slot=i;
-            int x=lampX+Math.round(4*previewScale)-24;
-            int y=lampY+Math.round((3.5F+i*5)*previewScale)-10;
-            Component title=Component.translatable("gui.trafficengine.stencil.add_drawing");
-            TEButton pencil=addRenderableWidget(new TEButton(x,y,20,20,title,b->editSignalSymbol(slot)){
-                @Override protected void renderLabel(GuiGraphics g,int color){TEWorkbenchIcons.draw(g,ModGuiIcons.EDIT,getX()+2,getY()+2,color);}
-            });
-            pencil.setTooltip(Tooltip.create(title));previewTools.add(pencil);
-        }
-    }
-
     private boolean crossing() { return config.icon == TrafficLightIcon.PEDESTRIAN || config.icon == TrafficLightIcon.BIKE; }
     private void controlSettings() {
-        label(text("control_label"), 1);
+        int modeWidth = sideBySideIds() ? (formWidth - 10) / 2 - 3 : formWidth - 13;
+        labels.add(new FormLabel(text("control_label"), 5, 1, modeWidth));
         TrafficLightControlType[] modes = TrafficLightControlType.values();
-        button(formX + 5, 14, formWidth - 13, config.controlType.getValueTranslation(), false, b -> {
+        button(formX + 5, 14, modeWidth, config.controlType.getValueTranslation(), false, b -> {
             config.controlType = modes[(config.controlType.ordinal() + 1) % modes.length];
-            scroll = 0;
             rebuildForm();
         }).setTooltip(Tooltip.create(config.controlType.getValueDescriptionTranslation()));
         switch (config.controlType) {
@@ -308,9 +383,16 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         for (int i = 0; i < colors.length; i++) {
             TrafficLightColor color = colors[i];
             SignalButton choice = field(new SignalButton(formX + 5 + i * colorWidth, formY + 58, colorWidth - 3, color, b -> {
+                if (config.led != null) {
+                    boolean enabled = config.enabledColors.contains(color);
+                    config.enabledColors.clear();
+                    if (!enabled) config.enabledColors.add(color);
+                    rebuildForm();
+                    return;
+                }
                 if (!config.enabledColors.remove(color)) config.enabledColors.add(color);
                 ((TEButton)b).setSelected(config.enabledColors.contains(color));
-            }), 58);
+            }));
             choice.setSelected(config.enabledColors.contains(color));
         }
     }
@@ -340,84 +422,113 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         return text("schedule_status").copy().append(": ").append(config.scheduleEnabled ? CommonComponents.OPTION_ON : CommonComponents.OPTION_OFF);
     }
 
+    private boolean sideBySideIds() {
+        return config.controlType == TrafficLightControlType.REMOTE && formHeight < 186;
+    }
+
     private void remoteSettings() {
-        label(text(config.icon == TrafficLightIcon.PEDESTRIAN ? "pedestrian_stop_id"
-            : config.icon == TrafficLightIcon.BIKE ? "bicycle_stop_id" : "set_phase_id"), 45);
-        phaseBox = field(new TENumberBox(font, formX + 5, formY + 58, formWidth - 13, config.phaseId,
-            text("set_phase_id"), TrafficLightSchedule::isValidPhaseId, value -> {
+        boolean split = sideBySideIds();
+        int offset = split ? (formWidth - 10) / 2 : 0;
+        int row = split ? 1 : 45;
+        String key = config.icon == TrafficLightIcon.PEDESTRIAN ? "pedestrian_stop_id"
+            : config.icon == TrafficLightIcon.BIKE ? "bicycle_stop_id" : "set_phase_id";
+        Component help = text(key + ".description");
+        int width = formWidth - 13 - offset;
+        labels.add(new FormLabel(text(key), 5 + offset, row, width));
+        phaseBox = field(new TENumberBox(font, formX + 5 + offset, formY + row + 13, width,
+            config.phaseId, text(key), TrafficLightSchedule::isValidPhaseId, value -> {
                 config.phaseId = value;
                 if (config.additionalPedestrianStopIds.remove(value)) rebuildRequested = true;
-            }), 58);
+            }));
+        phaseBox.centered();
+        phaseBox.setTooltip(Tooltip.create(help));
         numbers.add(phaseBox);
-        int y = 85;
-        if (crossing()) {
-            for (int savedId : config.additionalPedestrianStopIds.stream().sorted().toList()) {
-                int[] currentId = {savedId};
-                label(text(config.icon == TrafficLightIcon.BIKE ? "additional_bicycle_stop_id" : "additional_stop_id"), y);
-                TENumberBox extra = field(new TENumberBox(font, formX + 5, formY + y + 13, formWidth - 55, savedId,
-                    text("additional_stop_id"), value -> TrafficLightSchedule.isValidPhaseId(value) && value != config.phaseId
-                        && (value == currentId[0] || !config.additionalPedestrianStopIds.contains(value)), value -> {
-                            config.additionalPedestrianStopIds.remove(currentId[0]);
-                            config.additionalPedestrianStopIds.add(value);
-                            currentId[0] = value;
-                        }), y + 13);
-                numbers.add(extra);
-                button(formX + formWidth - 45, y + 13, 36, text("delete_stop_id_button"), false, b -> {
-                    config.additionalPedestrianStopIds.remove(currentId[0]);
-                    rebuildForm();
-                }).setTooltip(Tooltip.create(text("remove_stop_id")));
-                y += 40;
+        int y = split ? 38 : 85;
+        if (config.layout.modular()) {
+            boolean separate = config.secondaryId != 0;
+            Component title = text(config.layout == SignalLayout.PAIR ? "right_id" : "side_id");
+            button(formX + 5, y, formWidth - 13, title, separate, b -> {
+                config.secondaryId = separate ? 0 : config.phaseId == 1 ? 2 : 1;
+                rebuildForm();
+            });
+            y += 24;
+            if (separate) {
+                TENumberBox secondary = field(new TENumberBox(font, formX + 5, formY + y, formWidth - 13,
+                    config.secondaryId, title, TrafficLightSchedule::isValidPhaseId, value -> config.secondaryId = value));
+                secondary.centered();
+                numbers.add(secondary);
+                y += 24;
             }
-            if (config.additionalPedestrianStopIds.size() < 8) {
-                button(formX + 5, y, formWidth - 13,
-                    text(config.icon == TrafficLightIcon.BIKE ? "add_bicycle_stop_id" : "add_stop_id"), false, b -> {
-                        int next = 1;
-                        while (next == config.phaseId || config.additionalPedestrianStopIds.contains(next)) next++;
-                        config.additionalPedestrianStopIds.add(next);
-                        rebuildForm();
-                        scroll = Math.max(0, 85 + (config.additionalPedestrianStopIds.size() - 1) * 40 + 35 - formHeight);
-                        scroll = Math.min(scroll, maxScroll());
-                        positionForm();
-                    });
-                y += 29;
-            }
+        } else if (crossing()) {
+            y = stopGrid(y);
         }
-        Component help = text(config.icon == TrafficLightIcon.PEDESTRIAN ? "pedestrian_stop_id.description"
-            : config.icon == TrafficLightIcon.BIKE ? "bicycle_stop_id.description" : "set_phase_id.description");
-        for (var line : font.split(help, formWidth - 16)) {
-            // Keep wrapped help part of the scrollable form as well.
-            helpLines.add(new HelpLine(line, y));
-            y += font.lineHeight + 2;
-        }
-        contentHeight = Math.max(contentHeight, y + 5);
+        int available = formHeight - y - 2;
+        if (available >= 22) labels.add(new FormLabel(help, 5, y, formWidth - 13, available));
     }
-    private static final class HelpLine {
-        final net.minecraft.util.FormattedCharSequence text;
-        final int y;
-        HelpLine(net.minecraft.util.FormattedCharSequence text, int y) { this.text = text; this.y = y; }
-    }
-    private final List<HelpLine> helpLines = new ArrayList<>();
 
-    private int maxScroll() { return Math.max(0, contentHeight - formHeight); }
-    private void positionForm() {
-        for (FormWidget entry : form) {
-            AbstractWidget widget = entry.widget;
-            widget.setY(formY + entry.y - scroll);
-            widget.visible = widget.getY() >= formY && widget.getY() + widget.getHeight() <= formY + formHeight;
-            if (!widget.visible && getFocused() == widget) setFocused(null);
+    private int stopGrid(int y) {
+        boolean bike = config.icon == TrafficLightIcon.BIKE;
+        int columns = formWidth >= 250 ? 4 : 3;
+        int cell = (formWidth - 10) / columns;
+        int index = 0;
+        if (!config.additionalPedestrianStopIds.isEmpty()) {
+            label(text(bike ? "additional_bicycle_stop_id" : "additional_stop_id"), y);
+            y += 13;
         }
+        for (int savedId : config.additionalPedestrianStopIds.stream().sorted().toList()) {
+            int x = formX + 5 + index % columns * cell;
+            int row = y + index / columns * 22;
+            int[] currentId = {savedId};
+            TENumberBox extra = field(new TENumberBox(font, x, formY + row, cell - 23, savedId,
+                text("additional_stop_id"), value -> TrafficLightSchedule.isValidPhaseId(value) && value != config.phaseId
+                    && (value == currentId[0] || !config.additionalPedestrianStopIds.contains(value)), value -> {
+                        config.additionalPedestrianStopIds.remove(currentId[0]);
+                        config.additionalPedestrianStopIds.add(value);
+                        currentId[0] = value;
+                    }));
+            extra.centered();
+            numbers.add(extra);
+            button(x + cell - 21, row, 18, Component.literal("×"), false, b -> {
+                config.additionalPedestrianStopIds.remove(currentId[0]);
+                rebuildForm();
+            }).setTooltip(Tooltip.create(text("remove_stop_id")));
+            index++;
+        }
+        if (index < 8) {
+            int column = index % columns;
+            int width = (columns - column) * cell - 3;
+            Component title = text(bike ? "add_bicycle_stop_id" : "add_stop_id");
+            button(formX + 5 + column * cell, y + index / columns * 22, width,
+                width < 96 ? Component.literal("+") : title, false, b -> {
+                    int next = 1;
+                    while (next == config.phaseId || config.additionalPedestrianStopIds.contains(next)) next++;
+                    config.additionalPedestrianStopIds.add(next);
+                    rebuildForm();
+                }).setTooltip(Tooltip.create(title));
+            index++;
+        }
+        return y + ((index + columns - 1) / columns) * 22 + 3;
+    }
+
+    private void rememberIdEdits() {
+        idEdited |= hasEditedNumber();
+    }
+
+    private boolean hasEditedNumber() {
+        for (int i = 0; i < numbers.size(); i++) {
+            if (numbers.get(i).hasBeenEdited()) return true;
+        }
+        return false;
     }
     @Override public void tick() {
         if (rebuildRequested) rebuildForm();
         for (TENumberBox box : numbers) box.tick();
         done.active = validNumbers();
     }
-    private void rememberIdEdits() {
-        idEdited |= numbers.stream().anyMatch(TENumberBox::hasBeenEdited);
-    }
+
     private boolean showIdWarning() {
         return tab == Tab.CONTROL && config.controlType == TrafficLightControlType.REMOTE
-            && (idEdited || numbers.stream().anyMatch(TENumberBox::hasBeenEdited)) && !validNumbers();
+            && (idEdited || hasEditedNumber()) && !validNumbers();
     }
     private boolean validNumbers() {
         if (config.controlType == TrafficLightControlType.REMOTE && !validIds()) return false;
@@ -426,44 +537,24 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
     }
     private boolean validIds() {
         if (!TrafficLightSchedule.isValidPhaseId(config.phaseId)) return false;
-        for (int id : config.additionalPedestrianStopIds) if (!TrafficLightSchedule.isValidPhaseId(id) || id == config.phaseId) return false;
+        if (!config.additionalPedestrianStopIds.isEmpty()) {
+            for (int id : config.additionalPedestrianStopIds) {
+                if (!TrafficLightSchedule.isValidPhaseId(id) || id == config.phaseId) return false;
+            }
+        }
         return true;
     }
 
-    @Override public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (insideForm(mouseX, mouseY)) {
-            scroll = Math.max(0, Math.min(maxScroll(), scroll - (int)(delta * 24)));
-            positionForm();
-            return true;
-        }
-        return super.mouseScrolled(mouseX, mouseY, delta);
-    }
-    private boolean insideForm(double x, double y) { return x >= formX && x < formX + formWidth && y >= formY && y < formY + formHeight; }
-    @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
-            int step = Math.max(20, formHeight - 20);
-            scroll = Math.max(0, Math.min(maxScroll(), scroll + (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? step : -step)));
-            positionForm();
-            return true;
-        }
-        return super.keyPressed(keyCode, scanCode, modifiers);
-    }
     @Override public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        for(TEButton tool:previewTools)if(tool.isMouseOver(mouseX,mouseY))return tool.mouseClicked(mouseX,mouseY,button);
-        if (button == 0 && maxScroll() > 0 && insideForm(mouseX, mouseY) && mouseX >= formX + formWidth - 5) {
-            draggingScrollbar = true;
-            scrollTo(mouseY);
-            return true;
-        }
         if (button == 0 && mouseX >= previewX && mouseX < previewX + previewWidth && mouseY >= previewY && mouseY < previewY + previewHeight) {
             selectedSignal = -1;
-            for (int i = 0; i < config.model.getLightsCount(); i++) {
-                int sy = lampY + Math.round((1.5f + i * 5) * previewScale);
-                if (mouseX >= lampX + 6 * previewScale && mouseX < lampX + 10 * previewScale
+            for (int i = 0; config.led == null && i < config.model.getLightsCount(); i++) {
+                int sy = lampY + Math.round((config.layout.y(i) - 2) * previewScale);
+                float sx = lampX + (config.layout.x(i) - 2) * previewScale;
+                if (mouseX >= sx && mouseX < sx + 4 * previewScale
                         && mouseY >= sy && mouseY < sy + 4 * previewScale) { selectedSignal = i; break; }
             }
             tab = selectedSignal < 0 ? Tab.GENERAL : Tab.SIGNALS;
-            scroll = 0;
             // Refresh the selected tab along with its controls.
             for (int i = 0; i < 3; i++) chrome.get(i).setSelected(i == tab.ordinal());
             rebuildForm();
@@ -471,32 +562,14 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
-    private void scrollTo(double y) {
-        int thumb = Math.max(16, formHeight * formHeight / Math.max(1, contentHeight));
-        scroll = Math.max(0, Math.min(maxScroll(), (int)Math.round((y - formY - thumb / 2.0)
-            / Math.max(1, formHeight - thumb) * maxScroll())));
-        positionForm();
-    }
-    @Override public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (draggingScrollbar) { scrollTo(mouseY); return true; }
-        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
-    }
-    @Override public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        draggingScrollbar = false;
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
     @Override public void onClose() {
         if (closed) return;
         if (config.controlType == TrafficLightControlType.REMOTE && !validIds() && tab != Tab.CONTROL) {
             tab = Tab.CONTROL;
-            scroll = 0;
             for (int i = 0; i < 3; i++) chrome.get(i).setSelected(i == tab.ordinal());
             rebuildForm();
         }
         for (TENumberBox box : numbers) if (!box.isValid()) {
-            for (FormWidget entry : form) if (entry.widget == box) scroll = Math.min(maxScroll(), entry.y);
-            positionForm();
             setFocused(box);
             return;
         }
@@ -507,7 +580,7 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         for (int i = 0; i < maxSlots; i++) safeColors[i] = slotColor(i);
         ModNetworkManager.UPDATE_TRAFFIC_LIGHT_PACKET.send(NetworkDirection.toServer(), new TrafficLightPacket(
             config.blockPos, config.enabledColors, config.type, config.model, config.icon, config.controlType,
-            safeColors, config.phaseId, config.additionalPedestrianStopIds, config.scheduleEnabled).withMask(config.customMask).withSymbols(config.signalSymbols).withFace(config.signalFace));
+            safeColors, config.phaseId, config.additionalPedestrianStopIds, config.scheduleEnabled).withAppearance(config.layout, config.ledSettings, config.secondaryId).withMask(config.customMask).withSymbols(config.signalSymbols).withFace(config.signalFace));
         super.onClose();
     }
 
@@ -515,42 +588,37 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         renderWindow(g);
         TEPanel.draw(g, previewX, previewY, previewWidth, previewHeight);
         TEPanel.draw(g, formX, formY - 3, formWidth, formHeight + 6);
-        TEText.drawString(g, font, previewLabel, previewX + 8, previewY + 8, TEColors.MUTED, false);
+        TEText.drawWrappedCentered(g, font, previewLabel, previewX + 4, previewY + 4, previewWidth - 8, 16, TEColors.MUTED);
         renderPreview(g);
-        for(TEButton tool:previewTools)tool.render(g,mouseX,mouseY,partialTick);
-        g.enableScissor(formX + 1, formY, formX + formWidth - 1, formY + formHeight);
         for (FormLabel label : labels) {
-            TEText.drawWrappedLeft(g, font, label.text, formX + 5,
-                formY + label.y - scroll, formWidth - 16, 12, TEColors.MUTED);
+            TEText.drawWrappedCentered(g, font, label.text, formX + label.x, formY + label.y,
+                label.width, label.height, TEColors.MUTED);
         }
-        for (HelpLine line : helpLines) TEText.drawString(g, font, line.text, formX + 5, formY + line.y - scroll, TEColors.MUTED, false);
-        for (FormWidget entry : form) entry.widget.render(g, mouseX, mouseY, partialTick);
-        g.disableScissor();
-        if (maxScroll() > 0) {
-            int thumb = Math.max(16, formHeight * formHeight / contentHeight);
-            int sy = formY + (formHeight - thumb) * scroll / maxScroll();
-            g.fill(formX + formWidth - 4, formY, formX + formWidth - 2, formY + formHeight, TEColors.FIELD);
-            g.fill(formX + formWidth - 4, sy, formX + formWidth - 2, sy + thumb, TEColors.ACCENT);
-        }
+        for (AbstractWidget widget : form) widget.render(g, mouseX, mouseY, partialTick);
         for (TEButton widget : chrome) widget.render(g, mouseX, mouseY, partialTick);
         if (showIdWarning()) {
-            TEText.drawWrappedLeft(g, font, invalidIdLabel, left + 12,
+            TEText.drawWrappedCentered(g, font, invalidIdLabel, left + 12,
                 top + windowHeight - 30, windowWidth - 184, 20, 0xFFE86A63);
         }
     }
 
     private void layoutPreview() {
-        float modelHeight = Math.max(16, config.model.getTotalHitboxHeight());
+        float modelHeight = config.led != null || config.layout.modular() ? 16 : Math.max(16, config.model.getTotalHitboxHeight());
         previewScale = Math.min(6, Math.min((previewHeight - 35) / modelHeight, (previewWidth - 20) / 16f));
-        lampX = previewX + previewWidth / 2 - Math.round(8 * previewScale);
+        float center = (config.layout.x(0) + config.layout.x(3)) / 2;
+        lampX = previewX + previewWidth / 2 - Math.round(center * previewScale);
         lampY = previewY + 24 + Math.round((previewHeight - 30 - modelHeight * previewScale) / 2);
     }
     private void renderPreview(GuiGraphics g) {
         g.flush();
         Lighting.setupForEntityInInventory();
         g.pose().pushPose();
-        g.pose().translate(lampX, lampY + 16 * previewScale, 100);
-        g.pose().scale(16 * previewScale, -16 * previewScale, -16 * previewScale);
+        g.pose().translate(lampX + 16 * previewScale, lampY + 16 * previewScale, 100);
+        g.pose().scale(-16 * previewScale, -16 * previewScale, -16 * previewScale);
+        if (config.led != null && config.led.isGround()) {
+            g.pose().translate(0, 0, 1);
+            g.pose().mulPose(com.mojang.math.Axis.XP.rotationDegrees(-90));
+        }
         var renderer=minecraft.getBlockRenderer();
         renderer.getModelRenderer().renderModel(g.pose().last(),
             g.bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)),
@@ -559,16 +627,25 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
         g.flush();
         g.pose().popPose();
         Lighting.setupFor3DItems();
+        if (config.led != null) {
+            renderLedPreview(g);
+            return;
+        }
         // Overlay the same signal textures at their model coordinates, in front of the housing.
         g.pose().pushPose();
         g.pose().translate(0, 0, 160);
         RenderSystem.enableBlend();
+        boolean timer = tab != Tab.SIGNALS && config.led == null && config.icon == TrafficLightIcon.PEDESTRIAN
+            && config.model == TrafficLightModel.TWO_LIGHTS && config.type == TrafficLightType.COUNTDOWN;
         for (int i = 0; i < config.model.getLightsCount(); i++) {
-            int sx = lampX + Math.round(6 * previewScale);
-            int sy = lampY + Math.round((1.5f + i * 5) * previewScale);
+            int sx = lampX + Math.round((config.layout.x(i) - 2) * previewScale);
+            int sy = lampY + Math.round((config.layout.y(i) - 2) * previewScale);
             int size = Math.round(4 * previewScale);
             var mask=config.signalSymbols.mask(i,config.customMask);
-            if (mask.isEmpty()) g.blit(signalTextures[i], sx, sy, size, size, 0, 0, 16, 16, 16, 16);
+            if (timer && i == 1) {
+                g.blit(TrafficLightTextureManager.getRoundResourceLocation(TrafficLightIcon.NONE, TrafficLightColor.NONE),
+                    sx, sy, size, size, 0, 0, 16, 16, 16, 16);
+            } else if (mask.isEmpty()) g.blit(signalTextures[i], sx, sy, size, size, 0, 0, 16, 16, 16, 16);
             else {
                 g.fill(sx, sy, sx + size, sy + size, 0xFF11151B);
                 TrafficLightColor color = slotColor(i);
@@ -581,25 +658,58 @@ public class TrafficLightConfigScreen extends TrafficEngineScreen {
                 TEPanel.outline(g, sx - 1, sy - 1, size + 2, size + 2, TEColors.SELECTION_BORDER);
             }
         }
+        if (timer) {
+            g.pose().pushPose();
+            g.pose().translate(lampX + 8 * previewScale, lampY + 8.5f * previewScale, 1);
+            g.pose().scale(previewScale, previewScale, 1);
+            com.destan.trafficengine.client.ber.TrafficLightBlockEntityRenderer.drawCountdown(g.pose(),
+                g.bufferSource().getBuffer(net.minecraft.client.renderer.RenderType.gui()), 12, 0xffff2020);
+            g.pose().popPose();
+        }
         g.flush();
         RenderSystem.disableBlend();
         g.pose().popPose();
     }
 
+    private void renderLedPreview(GuiGraphics g) {
+        int model = config.model.ordinal();
+        boolean ground = config.led.isGround();
+        boolean vertical = !ground && model < 2;
+        float width = ground ? (model < 2 ? 5 : 16) : (vertical ? (model == 0 ? .6f : 1.4f) : 16);
+        float height = ground ? (model < 2 ? 5 : 2) : (vertical ? 16 : (model == 2 ? .6f : 1.4f));
+        float center = ground && model == 3 ? 14 : 8;
+        if (config.controlType == TrafficLightControlType.STATIC && config.enabledColors.isEmpty()) return;
+        int rgb = config.enabledColors.contains(TrafficLightColor.RED) ? 0xff283a
+            : config.enabledColors.contains(TrafficLightColor.YELLOW) ? 0xffd830 : 0x32eb62;
+        g.pose().pushPose();
+        g.pose().translate(lampX, lampY, 160);
+        g.pose().scale(previewScale / 10, previewScale / 10, 1);
+        int tint = config.ledSettings.tint(rgb);
+        if (ground && model == 1) {
+            g.fill(55, 65, 105, 95, tint);
+            g.fill(65, 55, 95, 65, tint);
+            g.fill(65, 95, 95, 105, tint);
+        } else {
+            g.fill(Math.round(80 - width * 5), Math.round(center * 10 - height * 5),
+                Math.round(80 + width * 5), Math.round(center * 10 + height * 5), tint);
+        }
+        g.pose().popPose();
+    }
+
     private final class IconButton extends TEButton {
         private final TrafficLightIcon icon;
-        IconButton(int x, int y, TrafficLightIcon icon, OnPress action) {
-            super(x, y, 26, 26, icon.getValueTranslation(), action);
+        IconButton(int x, int y, int size, TrafficLightIcon icon, OnPress action) {
+            super(x, y, size, size, icon.getValueTranslation(), action);
             this.icon = icon;
             setTooltip(Tooltip.create(getMessage()));
         }
         @Override protected void renderLabel(GuiGraphics g, int color) {
-            TESignalIcons.draw(g, icon, getX() + 5, getY() + 5, color);
+            TESignalIcons.draw(g, icon, getX() + (width - 16) / 2, getY() + (height - 16) / 2, color);
         }
     }
     private final class CustomIconButton extends TEButton {
-        CustomIconButton(int x, int y, int width, Component title) {
-            super(x, y, width, 22, title, b ->
+        CustomIconButton(int x, int y, int width, int height, Component title) {
+            super(x, y, width, height, title, b ->
                 minecraft.setScreen(new PixelPatternScreen(TrafficLightConfigScreen.this, config.customMask,
                     value -> { config.customMask = value; config.signalSymbols=com.destan.trafficengine.data.SignalSymbols.DEFAULT; rebuildRequested = true; })));
             setTooltip(Tooltip.create(getMessage()));

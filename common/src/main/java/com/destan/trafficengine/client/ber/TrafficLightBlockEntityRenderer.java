@@ -3,6 +3,8 @@ package com.destan.trafficengine.client.ber;
 import com.destan.trafficengine.client.ber.RenderContext;
 import com.destan.trafficengine.client.ber.RotatableBlockEntityRenderer;
 import com.destan.trafficengine.block.TrafficLightBlock;
+import com.destan.trafficengine.block.SignalLedBlock;
+import com.destan.trafficengine.block.data.SignalLayout;
 import com.destan.trafficengine.block.HorizontalTrafficLightBlock;
 import com.destan.trafficengine.block.data.TrafficLightColor;
 import com.destan.trafficengine.block.data.TrafficLightIcon;
@@ -59,7 +61,7 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
         cacheLoaded = false;
     }
 
-    private void drawRect(VertexConsumer vc, PoseStack poseStack, float x, float y, float w, float h, int color) {
+    private static void drawRect(VertexConsumer vc, PoseStack poseStack, float x, float y, float w, float h, int color) {
         Matrix4f m = poseStack.last().pose();
         int a = (color >> 24) & 0xFF;
         int r = (color >> 16) & 0xFF;
@@ -77,7 +79,7 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
         vc.vertex(m, x + w, y + h, 0).color(r, g, b, a).endVertex();
     }
 
-    private void renderDigit(PoseStack poseStack, VertexConsumer vc, int digit, float width, float height, float thickness, int color) {
+    private static void renderDigit(PoseStack poseStack, VertexConsumer vc, int digit, float width, float height, float thickness, int color) {
         if (digit < 0 || digit > 9) return;
         int mask = DIGIT_SEGMENTS[digit];
         float mid = height / 2.0f;
@@ -137,6 +139,14 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
     @Override
     public void renderBlock(RenderContext<TrafficLightBlockEntity> graphics, float pPartialTick) {
         BlockState state = graphics.blockEntity() == null ? null : graphics.blockEntity().getBlockState();
+        if (state != null && state.getBlock() instanceof com.destan.trafficengine.block.LedCurvedPoleBlock pole) {
+            renderArm(graphics, pole.cellCount() == 10);
+            return;
+        }
+        if (state != null && state.getBlock() instanceof SignalLedBlock module) {
+            renderModule(graphics, module, state.getValue(TrafficLightBlock.MODEL).ordinal());
+            return;
+        }
         boolean diagonal = state != null
             && !(state.getBlock() instanceof HorizontalTrafficLightBlock)
             && state.hasProperty(TrafficLightBlock.DIAGONAL)
@@ -164,6 +174,157 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
         }
     }
 
+    // Paired outer and inner edge points from the mast's side quads, in master-local units.
+    private static final float[] ARM = {
+        11.06585f, 7.63592f, 16f, 7f, 16f, 9f, 11.56981f, 9.57139f,
+        6.33894f, 9.51234f, 10.29346f, 7.94254f, 10.87084f, 9.84904f, 7.29225f, 11.27052f,
+        10.29346f, 7.94254f, 11.06585f, 7.63592f, 11.56981f, 9.57139f, 10.87084f, 9.84904f,
+        2.00796f, 12.54191f, 6.33894f, 9.51234f, 7.29225f, 11.27052f, 3.32467f, 14.04732f,
+        -0.7604f, 15.35054f, 2.00796f, 12.54191f, 3.32467f, 14.04732f, 0.7604f, 16.64946f,
+        -1.76522f, 16.59459f, -0.7604f, 15.35054f, 0.7604f, 16.64946f, -0.17591f, 17.80871f,
+        -4.84595f, 21.50775f, -2.25241f, 17.37157f, -0.63273f, 18.53748f, -3.0646f, 22.41703f,
+        -2.25241f, 17.37157f, -1.76522f, 16.59459f, -0.17591f, 17.80871f, -0.63273f, 18.53748f,
+        -7.12652f, 27.09218f, -4.84595f, 21.50775f, -3.0646f, 22.41703f, -5.2197f, 27.69556f,
+        -8.5275f, 33.13714f, -8.27477f, 32.04666f, -6.31018f, 32.40176f, -6.5502f, 33.4376f,
+        -8.27477f, 32.04666f, -7.12652f, 27.09218f, -5.2197f, 27.69556f, -6.31018f, 32.40176f,
+        -9f, 39.41641f, -8.5275f, 33.13714f, -6.5502f, 33.4376f, -7f, 39.41641f,
+        -9f, 48f, -9f, 39.41641f, -7f, 39.41641f, -7f, 48f,
+        -9f, 55f, -9f, 48f, -7f, 48f, -7f, 55f,
+        -9f, 57f, -9f, 55f, -7f, 55f, -7f, 57f,
+        -9f, 64f, -9f, 57f, -7f, 57f, -7f, 64f
+    };
+
+    private static final float[] THIN_CHANNEL = stripVertices(.275f);
+    private static final float[] WIDE_CHANNEL = stripVertices(.07f);
+    private static final float[] THIN_ARM = stripVertices(.35f);
+    private static final float[] WIDE_ARM = stripVertices(.15f);
+
+    private static float[] stripVertices(float inset) {
+        float[] vertices = new float[ARM.length];
+        for (int i = 0; i < ARM.length; i += 8) {
+            for (int v = 0; v < 4; v++) {
+                int p = i + v * 2, opposite = i + 6 - v * 2;
+                vertices[p] = ARM[p] + (ARM[opposite] - ARM[p]) * inset;
+                vertices[p + 1] = ARM[p + 1] + (ARM[opposite + 1] - ARM[p + 1]) * inset;
+            }
+        }
+        return vertices;
+    }
+
+    @Override
+    public boolean shouldRenderOffScreen(TrafficLightBlockEntity entity) {
+        return entity.getBlockState().getBlock() instanceof com.destan.trafficengine.block.LedCurvedPoleBlock;
+    }
+
+    private static void renderArm(RenderContext<TrafficLightBlockEntity> graphics, boolean twin) {
+        TrafficLightBlockEntity light = graphics.blockEntity();
+        int rgb = light.ledColor();
+        boolean wide = light.wideStrip();
+        VertexConsumer buffer = graphics.multiBufferSource().getBuffer(RenderType.gui());
+        Matrix4f matrix = graphics.poseStack().last().pose();
+        // Both arms face the same side in master coordinates. The reverse is bare metal.
+        drawArmStrip(matrix, buffer, twin, wide ? WIDE_CHANNEL : THIN_CHANNEL, 6.986f, 0xFF090A0C);
+        if (rgb != 0) drawArmStrip(matrix, buffer, twin, wide ? WIDE_ARM : THIN_ARM, 6.97f, light.getLedSettings().tint(rgb));
+    }
+
+    private static void drawArmStrip(Matrix4f matrix, VertexConsumer buffer, boolean twin, float[] vertices,
+                                     float x, int tint) {
+        for (int arm = 0; arm < (twin ? 2 : 1); arm++) {
+            for (int i = 0; i < vertices.length; i += 8) {
+                for (int v = 0; v < 4; v++) {
+                    int j = i + (arm == 0 ? v : 3 - v) * 2;
+                    float y = vertices[j];
+                    float z = arm == 1 ? 16 - vertices[j + 1] : vertices[j + 1];
+                    buffer.vertex(matrix, x, y, z).color(tint >> 16 & 255, tint >> 8 & 255, tint & 255, 255).endVertex();
+                }
+            }
+        }
+    }
+
+    // Only the portions outside the baked pole need a channel. Keep the edges coplanar without overlap.
+    private static void drawChannel(VertexConsumer buffer, PoseStack pose, float x, float width,
+                                    float y, float length, boolean foot, boolean lit) {
+        final int black = 0xFF090A0C;
+        float rim = width < 1 ? .15f : .16f;
+        if (lit) {
+            drawRect(buffer, pose, x - rim, y, rim, length, black);
+            drawRect(buffer, pose, x + width, y, rim, length, black);
+            if (foot) drawRect(buffer, pose, x, y + length - .25f, width, .25f, black);
+        } else drawRect(buffer, pose, x - rim, y, width + 2 * rim, length, black);
+    }
+
+    private void renderModule(RenderContext<TrafficLightBlockEntity> graphics, SignalLedBlock module, int model) {
+        TrafficLightBlockEntity light = graphics.blockEntity();
+        int rgb = light.ledColor();
+        int span = !module.isGround() && model < 2 ? light.stripSpan() : 0;
+        if (rgb == 0 && span == 0) return;
+        int color = rgb == 0 ? 0 : light.getLedSettings().tint(rgb);
+        PoseStack pose = graphics.poseStack();
+        VertexConsumer buffer = graphics.multiBufferSource().getBuffer(RenderType.gui());
+        pose.pushPose();
+        if (module.isGround()) {
+            pose.translate(0, 15.485f, 0);
+            pose.mulPose(Axis.XP.rotationDegrees(90));
+            switch (model) {
+                case 0 -> drawRect(buffer, pose, 5.5f, 5.5f, 5, 5, color);
+                case 1 -> {
+                    drawRect(buffer, pose, 5.5f, 6.5f, 5, 3, color);
+                    drawRect(buffer, pose, 6.5f, 5.5f, 3, 1, color);
+                    drawRect(buffer, pose, 6.5f, 9.5f, 3, 1, color);
+                }
+                case 2 -> {
+                    int m = SignalLedBlock.arms(light.getBlockState());
+                    drawRect(buffer, pose, 7, 7, 2, 2, color);
+                    if ((m & 1) != 0) drawRect(buffer, pose, 7, 9, 2, 7, color);
+                    if ((m & 2) != 0) drawRect(buffer, pose, 0, 7, 7, 2, color);
+                    if ((m & 4) != 0) drawRect(buffer, pose, 7, 0, 2, 7, color);
+                    if ((m & 8) != 0) drawRect(buffer, pose, 9, 7, 7, 2, color);
+                }
+                default -> drawRect(buffer, pose, 0, 13, 16, 2, color);
+            }
+        } else {
+            int m = SignalLedBlock.arms(light.getBlockState());
+            float width = (model & 1) == 0 ? .6f : 1.4f;
+            float a = 8 - width / 2;
+            boolean foot = (span & TrafficLightBlockEntity.STRIP_FOOT) != 0;
+            int below = span & 127;
+            int above = span >>> 8;
+            pose.translate(0, 0, 9.015f);
+            float top = (m & 16) != 0 ? -above : a;
+            float bottom = (m & 32) != 0 ? 16 + below - (foot ? .25f : 0) : 16 - a;
+            if (span != 0) {
+                boolean side = (m & 1) != 0;
+                if (side) {
+                    pose.pushPose();
+                    pose.translate(9.015f, 0, -1.015f);
+                    pose.mulPose(Axis.YP.rotationDegrees(90));
+                }
+                float x = side ? -width / 2 : a;
+                if (top < 0) drawChannel(buffer, pose, x, width, top, above, false, rgb != 0);
+                if (bottom > 16) drawChannel(buffer, pose, x, width, 16, below, foot, rgb != 0);
+                if (side) pose.popPose();
+                if (rgb == 0) {
+                    pose.popPose();
+                    return;
+                }
+            }
+            if ((m & 1) == 0) {
+                drawRect(buffer, pose, a, top, width, bottom - top, color);
+                if ((m & 2) != 0) drawRect(buffer, pose, 0, a, a, width, color);
+                if ((m & 8) != 0) drawRect(buffer, pose, 16 - a, a, a, width, color);
+            }
+            if ((m & 5) != 0) {
+                pose.translate(9.015f, 0, -1.015f);
+                pose.mulPose(Axis.YP.rotationDegrees(90));
+                float left = (m & 1) != 0 ? -8 : -width / 2;
+                float right = (m & 4) != 0 ? 8 : width / 2;
+                drawRect(buffer, pose, left, a, right - left, width, color);
+                if ((m & 1) != 0) drawRect(buffer, pose, -width / 2, top, width, bottom - top, color);
+            }
+        }
+        pose.popPose();
+    }
+
     private void renderOriented(RenderContext<TrafficLightBlockEntity> graphics, TrafficLightBlockEntity be, float pPartialTick) {
         if (be.getBlockState().getBlock() instanceof com.destan.trafficengine.block.WarningLightBlock) {
             WarningLightRenderer.render(graphics); return;
@@ -174,7 +335,8 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
         }
 
         BlockState blockstate = be.getBlockState();
-        boolean isCountdown = be.getTLType() == TrafficLightType.COUNTDOWN;
+        SignalLayout layout = SignalLayout.of(blockstate);
+        boolean isCountdown = be.getTLType() == TrafficLightType.COUNTDOWN && layout != SignalLayout.PAIR;
 
         boolean isRed = be.isColorEnabled(TrafficLightColor.RED, true);
         boolean isYellow = be.isColorEnabled(TrafficLightColor.YELLOW, true);
@@ -226,105 +388,66 @@ public class TrafficLightBlockEntityRenderer extends RotatableBlockEntityRendere
         graphics.poseStack().pushPose();
         // New vertical lenses sit against the bezel, not on the legacy floating plane.
         float lensOffset=TrafficLightTextureManager.usesRoundLenses(blockstate.getBlock())?-0.5F:0F;
-        graphics.poseStack().translate(6f, 5.5f, 13+lensOffset);
+        graphics.poseStack().translate(layout.x(0) - 2, layout.y(0) + 2, 13 + lensOffset);
         TrafficLightIcon currentIcon = be.getIcon();
 
         int slotCount = Math.min(be.getColorSlotCount(), blockstate.getValue(TrafficLightBlock.MODEL).getLightsCount());
 
-        // 1. İKONLARI ÇİZME MANTIĞI
+        // Keep the side arrow available while the centre lens shows the timer.
+        int timerSlot = switch (slotCount) {
+            case 4 -> layout.modular() ? 1 : 3;
+            case 3 -> 1;
+            case 2 -> rawColorCode == 1 ? 1 : 0;
+            default -> 0;
+        };
+        boolean blinkOff = be.isScheduleBlinkOff();
         for (int i = 0; i < slotCount; i++) {
             TrafficLightColor slotColor = be.getColorOfSlot(i);
-
-            boolean renderIcon = true;
-
-            if (isCountdown) {
-                // YENİ EKLENEN: 4'lü lambada sayaç her zaman en altta (3. indeks) gösterilsin
-                if (slotCount == 4 && i == 3) {
-                    if (showTimer) {
-                        renderIcon = false;
-                    }
-                }
-                // 3'lü lambada sayaç ortada (1. indeks)
-                else if (slotCount == 3 && i == 1) {
-                    if (showTimer) {
-                        renderIcon = false;
-                    }
-                }
-                else if (slotCount == 2) {
-                    // 2'li yaya lambasında, yanan ışığa göre sayacın yerine karar ver
-                    if (rawColorCode == 1 && i == 1) renderIcon = false; // Kırmızı
-                    if (rawColorCode == 3 && i == 0) renderIcon = false; // Yeşil
-                }
-                else if (slotCount == 1) {
-                    renderIcon = false; // Tekli lambada sadece sayaç vardır
-                }
-            }
-
-            if (renderIcon && slotColor != null && be.isColorEnabled(slotColor, true) && !be.isScheduleBlinkOff()) {
+            boolean timer = i == timerSlot && (showTimer || isCountdown && slotCount == 1);
+            boolean secondary = be.secondaryId() != 0 && layout.secondarySlot(i);
+            if (!timer && slotColor != null && (secondary ? be.secondaryEnabled(slotColor)
+                    : !blinkOff && be.isColorEnabled(slotColor, true))) {
                 TrafficLightTextureManager.renderSlot(graphics, be, i, currentIcon, slotColor, graphics.packedLight());
             } else {
                 TrafficLightTextureManager.renderSlot(graphics, be, i, currentIcon, TrafficLightColor.NONE, graphics.packedLight());
             }
-            graphics.poseStack().translate(0, 5, 0); // Bir sonraki slota (aşağı) in
+            if (i + 1 < slotCount) graphics.poseStack().translate(layout.x(i + 1) - layout.x(i), layout.y(i + 1) - layout.y(i), 0);
         }
         graphics.poseStack().popPose();
 
-        // 2. SAYACI ÇİZME MANTIĞI
-        if (showTimer && isAnyLightOn) {
+        if (showTimer && isAnyLightOn && remainingSeconds > 0) {
+            PoseStack pose = graphics.poseStack();
+            pose.pushPose();
+            pose.translate(8, layout.y(timerSlot), 14.05f + lensOffset);
+            drawCountdown(pose, graphics.multiBufferSource().getBuffer(RenderType.gui()), remainingSeconds,
+                activeColorHex);
+            pose.popPose();
+        }
+    }
 
-            if (remainingSeconds > 0) {
-                graphics.poseStack().pushPose();
+    /** Caller positions the origin at the centre of the unlit round lens. */
+    public static void drawCountdown(PoseStack pose, VertexConsumer vc, int remainingSeconds, int activeColorHex) {
+        float digitWidth = 1.6f;
+        float digitHeight = 3.2f;
+        float digitThickness = 0.4f;
+        float digitSpacing = 0.8f;
 
-// Sayacın Y ekseni pozisyonunu dinamik olarak ayarlıyoruz:
-                // 3.5f = Üst Slot (0)
-                // 8.5f = Orta Slot (1)
-                // 13.5f = Alt Slot (2)
-                // 18.5f = Dörtlü Lamba En Alt Slotu (3)
-                float timerYPosition = 8.5f;
-
-                // SİHİRLİ DOKUNUŞ: 4'lü lamba için sayacın konumunu ekledik
-                if (slotCount == 4) {
-                    timerYPosition = 18.5f; // 4'lü lambada hep en alt (4.) slotta
-                } else if (slotCount == 3) {
-                    timerYPosition = 8.5f; // 3'lü lambada hep orta slotta
-                } else if (slotCount == 2) {
-                    if (rawColorCode == 1) {
-                        timerYPosition = 8.5f; // Kırmızı yanarken: Sayaç alt slota (8.5f) geçer
-                    } else if (rawColorCode == 3) {
-                        timerYPosition = 3.5f; // Yeşil yanarken: Sayaç üst slota (3.5f) geçer
-                    }
-                } else if (slotCount == 1) {
-                    timerYPosition = 3.5f; // Tekli lambada direkt ana slota yerleşir
-                }
-
-                graphics.poseStack().translate(8.0f, timerYPosition, 14.05f+lensOffset);
-
-                float digitWidth = 1.6f;
-                float digitHeight = 3.2f;
-                float digitThickness = 0.4f;
-                float digitSpacing = 0.8f;
-
-                String digits = Integer.toString(Math.min(999, remainingSeconds));
-                float totalWidth = 0;
-                int narrowDigits = 0;
-                for (int i = 0; i < digits.length(); i++) {
-                    if (i > 0) totalWidth += digitSpacing;
-                    if (digits.charAt(i) == '1') narrowDigits++;
-                    totalWidth += digits.charAt(i) == '1' ? digitThickness : digitWidth;
-                }
-                float scale = com.destan.trafficengine.client.model.TrafficLensGeometry.countdownScale(digits.length(), narrowDigits);
-                graphics.poseStack().scale(scale, scale, 1.0f);
-                graphics.poseStack().translate(-totalWidth / 2.0f, -digitHeight / 2.0f, 0);
-                VertexConsumer vc = graphics.multiBufferSource().getBuffer(RenderType.gui());
-                for (int i = 0; i < digits.length(); i++) {
-                    int digit = digits.charAt(i) - '0';
-                    float digitActualWidth = digit == 1 ? digitThickness : digitWidth;
-                    renderDigit(graphics.poseStack(), vc, digit, digitActualWidth, digitHeight, digitThickness, activeColorHex);
-                    if (i + 1 < digits.length()) graphics.poseStack().translate(digitActualWidth + digitSpacing, 0, 0);
-                }
-
-                graphics.poseStack().popPose();
-            }
+        int value = Math.min(999, remainingSeconds);
+        int divisor = value >= 100 ? 100 : value >= 10 ? 10 : 1;
+        int digits = divisor == 100 ? 3 : divisor == 10 ? 2 : 1;
+        int narrowDigits = 0;
+        for (int place = divisor; place > 0; place /= 10) {
+            if (value / place % 10 == 1) narrowDigits++;
+        }
+        float totalWidth = narrowDigits * digitThickness + (digits - narrowDigits) * digitWidth + (digits - 1) * digitSpacing;
+        float scale = com.destan.trafficengine.client.model.TrafficLensGeometry.countdownScale(digits, narrowDigits);
+        pose.scale(scale, scale, 1.0f);
+        pose.translate(-totalWidth / 2.0f, -digitHeight / 2.0f, 0);
+        for (int place = divisor; place > 0; place /= 10) {
+            int digit = value / place % 10;
+            float digitActualWidth = digit == 1 ? digitThickness : digitWidth;
+            renderDigit(pose, vc, digit, digitActualWidth, digitHeight, digitThickness, activeColorHex);
+            if (place > 1) pose.translate(digitActualWidth + digitSpacing, 0, 0);
         }
     }
 }

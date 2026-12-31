@@ -17,6 +17,7 @@ public final class RailingGeometry {
         return (a||b)&&(a!=b||before.getValue(BlockStateProperties.LAYERS)!=after.getValue(BlockStateProperties.LAYERS));
     }
     public static int sinkFor(BlockState below){
+        if(below.getBlock() instanceof StreetIslandBlock)return 5;
         if(below.getBlock() instanceof PedestrianRailingBlock)return below.getValue(PedestrianRailingBlock.SINK);
         return isLayeredSupport(below)
             &&below.hasProperty(BlockStateProperties.LAYERS)?8-below.getValue(BlockStateProperties.LAYERS):0;

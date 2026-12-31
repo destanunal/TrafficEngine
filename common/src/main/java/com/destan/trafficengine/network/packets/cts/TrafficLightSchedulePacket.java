@@ -68,6 +68,7 @@ public class TrafficLightSchedulePacket extends NetworkPacketData {
                     blockEntity.setSchedules(packet.schedules);
                 } else if (com.destan.trafficengine.util.SignalFaces.get(level,packet.pos,packet.signalFace) instanceof TrafficLightBlockEntity blockEntity) {
                     blockEntity.setSchedule(packet.schedules.get(0));
+                    com.destan.trafficengine.block.LedPoleNetwork.synchronize(level, player, blockEntity);
                 }
                 level.blockEntityChanged(packet.pos);
             }

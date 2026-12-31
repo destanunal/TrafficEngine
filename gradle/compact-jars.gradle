@@ -11,7 +11,10 @@ tasks.matching { it.name == 'remapJar' }.configureEach {
         File archive = archiveFile.get().asFile
         def temporary = Files.createTempFile(archive.parentFile.toPath(), 'compact-', '.jar')
         long originalSize = archive.length()
+        def compressor = new Deflater(Deflater.BEST_COMPRESSION, true)
         try {
+            // Precalculate sizes so ZIP headers need no trailing data descriptors.
+            def counter = new java.util.zip.DeflaterOutputStream(OutputStream.nullOutputStream(), compressor, 8192)
             new ZipFile(archive).withCloseable { source ->
                 new ZipOutputStream(Files.newOutputStream(temporary)).withCloseable { output ->
                     output.setLevel(Deflater.BEST_COMPRESSION)
@@ -20,6 +23,15 @@ tasks.matching { it.name == 'remapJar' }.configureEach {
                         def copy = new ZipEntry(entry.name)
                         copy.time = entry.time
                         if (entry.comment != null) copy.comment = entry.comment
+                        compressor.reset()
+                        if (entry.size > 0) {
+                            source.getInputStream(entry).withCloseable { input -> input.transferTo(counter) }
+                            counter.finish()
+                        }
+                        copy.method = compressor.bytesWritten < entry.size ? ZipEntry.DEFLATED : ZipEntry.STORED
+                        copy.size = entry.size
+                        copy.compressedSize = Math.min(entry.size, compressor.bytesWritten)
+                        copy.crc = entry.crc
                         output.putNextEntry(copy)
                         if (!entry.directory) {
                             source.getInputStream(entry).withCloseable { input -> input.transferTo(output) }
@@ -42,6 +54,7 @@ tasks.matching { it.name == 'remapJar' }.configureEach {
             }
             logger.lifecycle("Packed " + archive.name + ": " + archive.length() + " bytes")
         } finally {
+            compressor.end()
             Files.deleteIfExists(temporary)
         }
     }

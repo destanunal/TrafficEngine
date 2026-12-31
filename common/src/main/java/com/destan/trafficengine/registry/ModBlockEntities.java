@@ -44,6 +44,7 @@ public class ModBlockEntities {
             () -> BlockEntityType.Builder.of(
                     TrafficLightBlockEntity::create,
                     ModBlocks.TRAFFIC_LIGHT.get(),
+                    ModBlocks.ILLUMINATED_POLE.get(), ModBlocks.LED_CURVED_TRAFFIC_POLE.get(), ModBlocks.LED_DOUBLE_CURVED_TRAFFIC_POLE.get(), ModBlocks.CROSSING_LIGHT.get(),
                     ModBlocks.HORIZONTAL_TRAFFIC_LIGHT.get(), ModBlocks.WARNING_LIGHT.get(), ModBlocks.DOUBLE_TRAFFIC_LIGHT.get()
             ).build(null)
     );

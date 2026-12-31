@@ -1,0 +1,1 @@
+{"sources":[{"type":"minecraft:paletted_permutations","textures":["trafficengine:block/request_button_panel_en","trafficengine:block/request_button_panel_tr","trafficengine:block/request_button_panel_de"],"palette_key":"trafficengine:palette/request_legend","permutations":{"inactive":"trafficengine:palette/request_legend_dim"}}]}

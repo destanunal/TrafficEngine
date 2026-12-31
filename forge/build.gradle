@@ -43,6 +43,7 @@ dependencies {
     // (obfuscated) jars are remapped before the development client loads them.
     // An absent local dev-mod directory must also work on clean CI checkouts.
     modLocalRuntime fileTree(dir: "run/dev-mods", includes: [
+        "worldedit-mod-7.2.15.jar",
         "journeymap-forge-1.20.1-6.0.6.jar",
         "journeymap-api-forge-1.20.1-2.0.0.jar",
         "common-networking-forge-1.0.6-1.20.1.jar"

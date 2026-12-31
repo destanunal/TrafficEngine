@@ -104,6 +104,13 @@ public class TrafficLightLinkerItem extends Item implements ILinkerItem, IScroll
                     if (pContext.getLevel().isLoaded(linkLoc.getLocationBlockPos()) && isSourceBlockAccepted(pContext.getLevel().getBlockState(linkLoc.getLocationBlockPos()).getBlock())) {
                         if (pContext.getLevel().getBlockEntity(linkLoc.getLocationBlockPos()) instanceof TrafficLightControllerBlockEntity blockEntity) {
                             BlockPos pos = pContext.getClickedPos();
+                            if (com.destan.trafficengine.block.LedPoleNetwork.isPole(level.getBlockState(pos))) {
+                                boolean remove = mode == LinkerMode.UNLINK;
+                                com.destan.trafficengine.block.LedPoleNetwork.link(level, player, pos, blockEntity, remove);
+                                player.displayClientMessage(Component.translatable(remove ? keyRemoveLink : keySetLink)
+                                    .withStyle(remove ? ChatFormatting.RED : ChatFormatting.GREEN), true);
+                                return InteractionResult.SUCCESS;
+                            }
                             ResourceLocation dim = pContext.getLevel().dimension().location();
 
                             switch (mode) {
@@ -186,7 +193,7 @@ public class TrafficLightLinkerItem extends Item implements ILinkerItem, IScroll
 
     @Override
     public boolean isTargetBlockAccepted(Block block) {
-        return block instanceof TrafficLightBlock || block.equals(ModBlocks.TRAFFIC_LIGHT_REQUEST_BUTTON.get())
+        return block instanceof TrafficLightBlock || block instanceof com.destan.trafficengine.block.LedCurvedPoleBlock || block.equals(ModBlocks.TRAFFIC_LIGHT_REQUEST_BUTTON.get())
             || block.equals(ModBlocks.TRAFFIC_DISPLAY.get())
             || block.equals(ModBlocks.LARGE_TRAFFIC_DISPLAY.get())
             || block.equals(ModBlocks.LED_LIGHT.get());

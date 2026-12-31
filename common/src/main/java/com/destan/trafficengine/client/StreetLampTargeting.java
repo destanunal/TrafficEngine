@@ -20,6 +20,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 /** Target static equipment that extends outside the block storing it. */
 public final class StreetLampTargeting {
+    private static final double MAX_EQUIPMENT_REACH = 128.0;
     private static WeakReference<Level> cachedLevel = new WeakReference<>(null);
     private static int cachedX, cachedY, cachedZ;
     private static long cachedTick;
@@ -29,8 +30,16 @@ public final class StreetLampTargeting {
     private StreetLampTargeting() {
     }
 
+    // Moving structures may report a hit in a different coordinate space.
+    // Never traverse that distance or search chunks using an unbounded pick range.
+    public static boolean isLocalRay(Vec3 from, Vec3 end, double reach) {
+        return reach > 0 && reach <= MAX_EQUIPMENT_REACH
+                && from.distanceToSqr(end) <= reach * reach + 1.0E-4;
+    }
+
     public static HitResult pick(Entity camera, double reach, float partialTick, HitResult vanilla) {
         Vec3 from = camera.getEyePosition(partialTick);
+        if (!isLocalRay(from, vanilla.getLocation(), reach)) return vanilla;
         Level level = camera.level();
         HitResult barrier = TallBarrierTargeting.pick(level, from, vanilla);
         List<BlockPos> nearby = nearbyEquipment(level, from, reach);

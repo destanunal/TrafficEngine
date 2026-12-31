@@ -17,6 +17,9 @@ public class TrafficLightRequestButtonBlockEntity extends SyncedBlockEntity {
 
     private WorldLocation linkLocation;
     // Reconcile legacy/copied states once using the existing server ticker, not a world scan.
+    static final int REQUEST_DELAY = 5 * 20;
+    private long checkSignalAt;
+    private boolean watching;
     private boolean checkSupportOnFirstTick = true;
     @Override public void setLevel(Level world) {
         super.setLevel(world);
@@ -51,6 +54,7 @@ public class TrafficLightRequestButtonBlockEntity extends SyncedBlockEntity {
     private void tick(Level level, BlockPos pos, BlockState state) {
         if (checkSupportOnFirstTick) {
             checkSupportOnFirstTick = false;
+            watching = true;
             BlockState supported = TrafficLightRequestButtonBlock.supportedState(state, level, pos);
             if (supported != state) {
                 level.setBlockAndUpdate(pos, supported);
@@ -61,9 +65,21 @@ public class TrafficLightRequestButtonBlockEntity extends SyncedBlockEntity {
             }
         }
 
-        if (state.getValue(TrafficLightRequestButtonBlock.ACTIVATED) && !isRequestRunning()) {
-            level.setBlockAndUpdate(pos, state.setValue(TrafficLightRequestButtonBlock.ACTIVATED, false));
-        }
+        if (!watching || level.getGameTime() < checkSignalAt) return;
+        BlockEntity signal = linkedSignal();
+        boolean walk = false;
+        if (signal instanceof TrafficLightBlockEntity light) {
+            checkSignalAt = light.requestStartTime();
+            watching = checkSignalAt != 0 || light.isRequestRunning();
+            walk = checkSignalAt == 0 && watching && light.getIcon() == com.destan.trafficengine.block.data.TrafficLightIcon.PEDESTRIAN
+                && light.isColorEnabled(com.destan.trafficengine.block.data.TrafficLightColor.GREEN, true);
+        } else if (signal instanceof TrafficLightControllerBlockEntity controller) {
+            checkSignalAt = controller.requestStartTime();
+            watching = checkSignalAt != 0 || controller.isRequestRunning();
+            walk = controller.pedestrianGreen();
+        } else watching = false;
+        if (state.getValue(TrafficLightRequestButtonBlock.ACTIVATED) != walk)
+            level.setBlockAndUpdate(pos, state.setValue(TrafficLightRequestButtonBlock.ACTIVATED, walk));
     }
 
     public static void tick(Level level, BlockPos pos, BlockState state, TrafficLightRequestButtonBlockEntity blockEntity) {
@@ -72,6 +88,7 @@ public class TrafficLightRequestButtonBlockEntity extends SyncedBlockEntity {
 
 
     public void linkTo(WorldLocation loc) {
+        checkSignalAt = 0;
         this.linkLocation = loc;
         if (level != null && !level.isClientSide) {
             BlockState state = getBlockState();
@@ -95,13 +112,9 @@ public class TrafficLightRequestButtonBlockEntity extends SyncedBlockEntity {
         return SignalFaces.get(level, linkLocation);
     }
 
-    private boolean isRequestRunning() {
-        BlockEntity signal = linkedSignal();
-        if (signal instanceof TrafficLightBlockEntity light) return light.isRequestRunning();
-        return signal instanceof TrafficLightControllerBlockEntity controller && controller.isRequestRunning();
-    }
-
     public boolean activate() {
+        checkSignalAt = 0;
+        watching = true;
         BlockEntity signal = linkedSignal();
         if (signal instanceof TrafficLightBlockEntity light) return light.requestSchedule();
         return signal instanceof TrafficLightControllerBlockEntity controller && controller.requestSchedule();

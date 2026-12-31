@@ -1,5 +1,8 @@
 package com.destan.trafficengine.registry;
 
+import com.destan.trafficengine.block.SignalLedBlock;
+import com.destan.trafficengine.block.StreetIslandBlock;
+
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -107,11 +110,17 @@ public class ModBlocks {
     public static final RegistrySupplier<Block> TRAFFIC_POLE_BASE = registerBlock("traffic_pole_base", com.destan.trafficengine.block.TrafficPoleBaseBlock::new, ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> TRAFFIC_SIGN_POST = registerBlock("traffic_sign_post", () -> new TrafficSignPostBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> CURVED_TRAFFIC_POLE = registerBlock("curved_traffic_pole", CurvedTrafficPoleBlock::new, ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.CurvedTrafficPoleBlockItem.class);
+    public static final RegistrySupplier<Block> DOUBLE_CURVED_TRAFFIC_POLE = registerBlock("double_curved_traffic_pole", () -> new CurvedTrafficPoleBlock(true), ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.CurvedTrafficPoleBlockItem.class);
+    public static final RegistrySupplier<Block> LED_CURVED_TRAFFIC_POLE = registerBlock("led_curved_traffic_pole", () -> new com.destan.trafficengine.block.LedCurvedPoleBlock(false), ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.CurvedTrafficPoleBlockItem.class);
+    public static final RegistrySupplier<Block> LED_DOUBLE_CURVED_TRAFFIC_POLE = registerBlock("led_double_curved_traffic_pole", () -> new com.destan.trafficengine.block.LedCurvedPoleBlock(true), ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.CurvedTrafficPoleBlockItem.class);
     public static final RegistrySupplier<Block> TRAFFIC_SIGN = registerBlock("traffic_sign", () -> new TrafficSignBlock(), ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.TrafficSignBlockItem.class);
     public static final RegistrySupplier<Block> DOUBLE_TRAFFIC_SIGN = registerBlock("double_traffic_sign", () -> new DoubleSidedTrafficSignBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> TOWN_SIGN = registerBlock("town_sign", () -> new TownSignBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> STREET_SIGN = registerColoredBlock("street_sign", () -> new StreetSignBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> HOUSE_NUMBER_SIGN = registerColoredBlock("house_number_sign", () -> new HouseNumberSignBlock(), ModCreativeModeTab.MOD_TAB, false);
+    public static final RegistrySupplier<Block> ILLUMINATED_POLE = registerBlock("illuminated_pole", SignalLedBlock.Pole::new, ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.SignalLedBlockItem.class);
+    public static final RegistrySupplier<Block> CROSSING_LIGHT = registerBlock("crossing_light", () -> new SignalLedBlock(true), ModCreativeModeTab.MOD_TAB, com.destan.trafficengine.item.SignalLedBlockItem.class);
+    public static final RegistrySupplier<Block> TRAFFIC_ISLAND = registerBlock("traffic_island", StreetIslandBlock::new, ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> TRAFFIC_LIGHT = registerColoredBlock("traffic_light", () -> new TrafficLightBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> DOUBLE_TRAFFIC_LIGHT = registerColoredBlock("double_traffic_light", () -> new com.destan.trafficengine.block.DoubleTrafficLightBlock(), ModCreativeModeTab.MOD_TAB, false);
     public static final RegistrySupplier<Block> HORIZONTAL_TRAFFIC_LIGHT = registerColoredBlock("horizontal_traffic_light", () -> new HorizontalTrafficLightBlock(), ModCreativeModeTab.MOD_TAB, false);

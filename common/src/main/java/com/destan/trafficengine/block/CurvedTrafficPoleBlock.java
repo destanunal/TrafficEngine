@@ -22,7 +22,7 @@ import net.minecraft.world.phys.shapes.*;
 
 /** One static mast arm, split into occupied cells for ordinary chunk rendering and picking.
  * No block entity, custom renderer, world scan or recurring scheduled tick. */
-public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterloggedBlock, ITrafficPostLike {
+public class CurvedTrafficPoleBlock extends Block implements SimpleWaterloggedBlock, ITrafficPostLike {
     public static final DirectionProperty FACING=BlockStateProperties.HORIZONTAL_FACING;
     public static final IntegerProperty PART=IntegerProperty.create("part",0,5);
     public static final BooleanProperty LAMP_SUPPORT=BooleanProperty.create("lamp_support");
@@ -95,14 +95,45 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
             }
         }
     }
+    private final boolean twin;
+    private static final VoxelShape[][] FORK = new VoxelShape[2][4];
+    static {
+        for (int part = 0; part < 2; part++) {
+            for (Direction direction : Direction.Plane.HORIZONTAL) {
+                int index = direction.get2DDataValue();
+                FORK[part][index] = Shapes.or(SHAPES[part][index], SHAPES[part][direction.getOpposite().get2DDataValue()]).optimize();
+            }
+        }
+    }
+
     public CurvedTrafficPoleBlock() {
+        this(false);
+    }
+
+    public CurvedTrafficPoleBlock(boolean twin) {
         super(Properties.of().mapColor(MapColor.METAL).strength(2.5F).requiresCorrectToolForDrops()
             .sound(SoundType.METAL).noOcclusion().pushReaction(PushReaction.BLOCK));
+        this.twin = twin;
         registerDefaultState(stateDefinition.any().setValue(FACING,Direction.NORTH).setValue(PART,0).setValue(WATERLOGGED,false).setValue(LAMP_SUPPORT,false).setValue(TOP_SUPPORT,false).setValue(SIGN_MOUNTS,0));
     }
+    // The fork shares cells 0 and 1. Each outer arm faces away from the master,
+    // so the existing models, socket logic and master lookup work on both sides.
+    public int cellCount() {
+        return twin ? 10 : OFFSETS.length;
+    }
+
+    private static int localPart(int cell) {
+        return cell < OFFSETS.length ? cell : cell - 4;
+    }
+
+    private static Direction arm(Direction facing, int cell) {
+        return cell < OFFSETS.length ? facing : facing.getOpposite();
+    }
+
     public static int partCount(){return OFFSETS.length;}
     public static BlockPos partPos(BlockPos origin,Direction facing,int part) {
-        return origin.relative(facing,-OFFSETS[part][1]).above(OFFSETS[part][0]);
+        int[] offset = OFFSETS[localPart(part)];
+        return origin.relative(arm(facing, part), -offset[1]).above(offset[0]);
     }
     public static BlockPos masterPos(BlockPos pos,BlockState state) {
         int[] delta=OFFSETS[state.getValue(PART)];
@@ -110,6 +141,7 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
     }
     @Override public VoxelShape getShape(BlockState state,BlockGetter world,BlockPos pos,CollisionContext context) {
         int part=state.getValue(PART), facing=state.getValue(FACING).get2DDataValue();
+        if (twin && part < 2) return FORK[part][facing];
         if (hasSignSaddle(part)) {
             int mask = state.getValue(SIGN_MOUNTS);
             if (part == 3) mask &= 10;
@@ -121,12 +153,12 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
     @Override public FluidState getFluidState(BlockState state){return state.getValue(WATERLOGGED)?Fluids.WATER.getSource(false):super.getFluidState(state);}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING,PART,WATERLOGGED,LAMP_SUPPORT,TOP_SUPPORT,SIGN_MOUNTS);}
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) {
-        Direction facing=context.getHorizontalDirection();
+        Direction facing=twin ? context.getHorizontalDirection().getClockWise() : context.getHorizontalDirection();
         return canPlaceAssembly(context,facing)?defaultBlockState().setValue(FACING,facing):null;
     }
     public boolean canPlaceAssembly(BlockPlaceContext context,Direction facing) {
         Level world=context.getLevel();BlockPos origin=context.getClickedPos();Player player=context.getPlayer();
-        for(int part=0;part<OFFSETS.length;part++) {
+        for(int part=0;part<cellCount();part++) {
             BlockPos pos=partPos(origin,facing,part);
             if(!world.isLoaded(pos)||!world.isInWorldBounds(pos)||!world.getWorldBorder().isWithinBounds(pos))return false;
             if(player!=null&&(!player.mayBuild()||!world.mayInteract(player,pos)))return false;
@@ -138,6 +170,8 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
         return true;
     }
     private BlockState stateFor(Level world,BlockPos pos,Direction facing,int part) {
+        facing = arm(facing, part);
+        part = localPart(part);
         return defaultBlockState().setValue(FACING,facing).setValue(PART,part)
             .setValue(WATERLOGGED,world.getFluidState(pos).getType()==Fluids.WATER)
             .setValue(LAMP_SUPPORT,(part==4||part==5)&&needsLowerSocket(world.getBlockState(pos.below())))
@@ -148,10 +182,10 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
         Direction facing=root.getValue(FACING);
         if(!canPlaceAssembly(context,facing))return false;
         Level world=context.getLevel();BlockPos origin=context.getClickedPos();
-        BlockState[] old=new BlockState[OFFSETS.length];int placed=0;boolean success=false;
+        BlockState[] old=new BlockState[cellCount()];int placed=0;boolean success=false;
         EDITING.set(true);
         try {
-            for(int part=0;part<OFFSETS.length;part++) {
+            for(int part=0;part<cellCount();part++) {
                 BlockPos pos=partPos(origin,facing,part);old[part]=world.getBlockState(pos);
                 BlockState state=stateFor(world,pos,facing,part);
                 if(!world.setBlock(pos,state,Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE))return false;
@@ -162,15 +196,18 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
             if(!success)for(int part=placed-1;part>=0;part--)world.setBlock(partPos(origin,facing,part),old[part],Block.UPDATE_CLIENTS|Block.UPDATE_KNOWN_SHAPE);
             EDITING.remove();
         }
-        for(int part=0;part<OFFSETS.length;part++) {
+        for(int part=0;part<cellCount();part++) {
             BlockPos pos=partPos(origin,facing,part);
             world.getBlockState(pos).updateNeighbourShapes(world,pos,Block.UPDATE_CLIENTS);
             world.updateNeighborsAt(pos,this);
         }
         return true;
     }
-    private boolean matches(BlockState state,Direction facing,int part) {
-        return state.is(this)&&state.getValue(FACING)==facing&&state.getValue(PART)==part;
+    public boolean matches(BlockState state, Direction facing, int part) {
+        if (state == null || !state.is(this) || state.getValue(PART) != localPart(part)) return false;
+        Direction expected = arm(facing, part);
+        Direction actual = state.getValue(FACING);
+        return actual == expected || (twin && part < 2 && actual == expected.getOpposite());
     }
     @Override public void onRemove(BlockState state,Level world,BlockPos pos,BlockState next,boolean moved) {
         super.onRemove(state,world,pos,next,moved);
@@ -182,7 +219,7 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
         }
         EDITING.set(true);
         try {
-            for(int part=1;part<OFFSETS.length;part++) {
+            for(int part=1;part<cellCount();part++) {
                 BlockPos target=partPos(master,facing,part);
                 if(!world.isLoaded(target))continue; // Never load another chunk to remove a prop.
                 BlockState current=world.getBlockState(target);
@@ -213,8 +250,8 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
         if(!matches(world.getBlockState(master),facing,0)) {
             world.setBlock(pos,state.getFluidState().createLegacyBlock(),Block.UPDATE_ALL);return;
         }
-        // Validate the six explicit cells only after an edit; no area scans or rescheduling.
-        for(int part=0;part<OFFSETS.length;part++) {
+        // Validate only the occupied cells after an edit.
+        for(int part=0;part<cellCount();part++) {
             BlockPos target=partPos(master,facing,part);
             if(world.isLoaded(target)&&!matches(world.getBlockState(target),facing,part)){world.destroyBlock(master,true);return;}
         }
@@ -233,9 +270,11 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
     }
     /** Face points from the support towards the attached equipment. No world lookup. */
     public static boolean isMountingPost(BlockState support,Direction face) {
+        if (SignalLedBlock.isUpright(support)) return face != support.getValue(TrafficLightBlock.FACING);
         if(support.getBlock() instanceof TrafficSignPostBlock)return true;
         if(!(support.getBlock() instanceof CurvedTrafficPoleBlock))return false;
         int part=support.getValue(PART);
+        if (part == 0 && ((CurvedTrafficPoleBlock)support.getBlock()).twin) return face == Direction.DOWN;
         return face==Direction.UP&&(part==4||part==5)
             ||face==Direction.DOWN&&(part==0||part==4||part==5)
             ||part==0&&face.getAxis().isHorizontal()
@@ -311,6 +350,7 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
     }
     private static boolean needsLowerSocket(BlockState attached) {
         if(attached.getBlock() instanceof WarningLightBlock && attached.getValue(WarningLightBlock.COMPACT))return false;
+        if (attached.getBlock() instanceof SignalLedBlock) return SignalLedBlock.isUpright(attached);
         if(attached.getBlock() instanceof TrafficLightBlock || attached.getBlock() instanceof TrafficSignPostBlock)return true;
         if(attached.getBlock() instanceof RoadInformationSignBlock)
             return !attached.getValue(RoadInformationSignBlock.POST_MOUNTED)&&!attached.getValue(RoadInformationSignBlock.WALL_MOUNTED);
@@ -323,7 +363,7 @@ public final class CurvedTrafficPoleBlock extends Block implements SimpleWaterlo
         int part=state.getValue(PART);
         return direction==Direction.UP&&(part==4||part==5)
             ||direction==Direction.DOWN&&(part==0||part==4||part==5)
-            ||part==0&&direction.getAxis().isHorizontal()
+            ||part==0&&!twin&&direction.getAxis().isHorizontal()
             ||(part==4||part==5)&&direction.getAxis().isHorizontal();
     }
     @Override public boolean canAttach(BlockState state,BlockPos pos,Direction direction){return canConnect(state,direction);}

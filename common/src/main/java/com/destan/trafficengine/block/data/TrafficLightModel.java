@@ -9,10 +9,10 @@ import com.destan.trafficengine.TrafficEngine;
 import com.destan.trafficengine.client.ModGuiIcons;
 
 public enum TrafficLightModel implements TranslatableEnum {
-	ONE_LIGHT("single", () -> ModGuiIcons.TRAFFIC_LIGHT_1_LIGHT.getAsSprite(16, 16), 1, 9, 16),
-	TWO_LIGHTS("double", () -> ModGuiIcons.TRAFFIC_LIGHT_2_LIGHTS.getAsSprite(16, 16), 2, 4.5f, 16),
-	THREE_LIGHTS("tripple", () -> ModGuiIcons.TRAFFIC_LIGHT_3_LIGHTS.getAsSprite(16, 16), 3, -0.5f, 16),
-	FOUR_LIGHTS("quadruple", () -> ModGuiIcons.TRAFFIC_LIGHT_4_LIGHTS.getAsSprite(16, 16), 4, -6.5f, 16);
+	ONE_LIGHT("single", () -> ModGuiIcons.TRAFFIC_LIGHT_1_LIGHT.getAsSprite(16, 16), 1, 9.25f, 15.75f),
+	TWO_LIGHTS("double", () -> ModGuiIcons.TRAFFIC_LIGHT_2_LIGHTS.getAsSprite(16, 16), 2, 4.75f, 15.75f),
+	THREE_LIGHTS("tripple", () -> ModGuiIcons.TRAFFIC_LIGHT_3_LIGHTS.getAsSprite(16, 16), 3, -0.25f, 15.75f),
+	FOUR_LIGHTS("quadruple", () -> ModGuiIcons.TRAFFIC_LIGHT_4_LIGHTS.getAsSprite(16, 16), 4, -6.25f, 15.75f);
 	private String name;
 	private Supplier<GuiIcon> icon;
 	private byte lightsCount;

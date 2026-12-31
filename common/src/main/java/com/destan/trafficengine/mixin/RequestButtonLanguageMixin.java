@@ -22,6 +22,8 @@ public abstract class RequestButtonLanguageMixin {
                 || !"trafficengine:block/request_button_panel".equals(textures.get("panel").getAsString())) return;
         String language = Minecraft.getInstance().getLanguageManager().getSelected();
         String suffix = language.startsWith("tr_") ? "tr" : language.startsWith("de_") ? "de" : "en";
-        textures.addProperty("panel", "trafficengine:block/request_button_panel_" + suffix);
+        String panel = "trafficengine:block/request_button_panel_" + suffix;
+        textures.addProperty("panel", panel);
+        if (textures.has("inactive")) textures.addProperty("inactive", panel + "_inactive");
     }
 }

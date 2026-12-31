@@ -3,6 +3,7 @@ import com.destan.trafficengine.block.data.RailingPaintSection;
 import com.destan.trafficengine.block.entity.RailingPaintBlockEntity;
 import com.destan.trafficengine.data.PaintColor;
 import com.destan.trafficengine.client.TallBarrierTargeting;
+import com.destan.trafficengine.client.StreetLampTargeting;
 import com.destan.trafficengine.block.RetractableBarrierBlock;
 import com.destan.trafficengine.block.TemporaryPedestrianFenceBlock;
 import java.util.IdentityHashMap;
@@ -24,6 +25,13 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 
 public final class Barrier262Check {
     public static void main(String[] args) throws Exception {
+        Vec3 camera = new Vec3(20, 70, -30);
+        if (!StreetLampTargeting.isLocalRay(camera, camera.add(3, 0, 4), 5)
+                || StreetLampTargeting.isLocalRay(camera, camera.add(6, 0, 0), 5)
+                || StreetLampTargeting.isLocalRay(camera, camera.add(20_000_000, 0, 0), 5)
+                || StreetLampTargeting.isLocalRay(camera, camera, Double.POSITIVE_INFINITY)
+                || StreetLampTargeting.isLocalRay(camera, camera.add(Double.NaN, 0, 0), 5))
+            throw new AssertionError("Only local, bounded pick rays may probe equipment");
         RoadPlanRegressionCheck.main(args);
         LightVolume191Check.main(args);
         var sharedStroke = com.destan.trafficengine.block.entity.ColoredBlockEntity.class

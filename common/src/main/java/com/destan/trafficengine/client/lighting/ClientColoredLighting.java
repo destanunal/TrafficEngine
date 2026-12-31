@@ -127,6 +127,10 @@ public final class ClientColoredLighting {
                     rgb = RgbLightMath.merge(rgb, RgbLightMath.emission(light.getWarningColor(slot), 4));
                 return rgb;
             }
+            if (entity.getBlockState().hasProperty(com.destan.trafficengine.block.SignalLedBlock.LOCAL_SCHEDULE)) {
+                int rgb = light.ledColor();
+                return rgb == 0 ? 0 : RgbLightMath.emission(rgb, (light.getLedSettings().brightness() + 19) / 20);
+            }
             if (light.isScheduleBlinkOff()) return 0;
             int color=0;
             for (TrafficLightColor active:light.getEnabledColors()) {
