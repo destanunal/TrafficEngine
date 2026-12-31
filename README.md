@@ -6,71 +6,74 @@
 
 [![CurseForge Downloads](https://img.shields.io/curseforge/dt/1654475?style=for-the-badge&logo=curseforge&color=orange)](https://www.curseforge.com/minecraft/mc-mods/trafficengine) &nbsp;&nbsp;
 
-**Traffic Engine** brings customizable roads, working traffic lights, signs and modern street equipment to Minecraft.
+**Traffic Engine** brings customizable roads, working traffic lights, detailed signs and modern urban infrastructure to Minecraft.
 
-From neighborhood streets to busy intersections and highway networks—build your city, your way.
+From residential streets to complex highway interchanges, build realistic transportation networks with powerful building tools and extensive customization.
 
-Based on [TrafficCraft](https://www.curseforge.com/minecraft/mc-mods/trafficcraft), with expanded customization and new infrastructure.
+Based on [TrafficCraft](https://www.curseforge.com/minecraft/mc-mods/trafficcraft), with expanded functionality and new infrastructure.
 
-***
+[![Join the CityWorks Discord](https://media.forgecdn.net/attachments/description/1654475/description_8d3d7bb9-be40-45ef-ba7a-b5c2bbeb3934.png)](https://discord.gg/sTH8jFeQMW) [![Open the official Traffic Engine Wiki](https://destanunal.github.io/TrafficEngine-Wiki/official-wiki.png)](https://destanunal.github.io/TrafficEngine-Wiki/)
+
+---
 
 ## 🛣️ Roads & Markings
 
-*   **Road Building:** Six asphalt types, matching slopes, sidewalks, curbs and speed bumps.
-*   **Road Painting:** Create lane lines, arrows, crossings, smooth curves, roundabouts and connected markings across multiple blocks.
-*   **Area Painting:** Paint rectangular, triangular or custom quadrilateral areas with solid colors or hatching.
-*   **Custom Patterns:** Draw your own markings, import PNG images and save favorites.
+- **Road Building:** Six asphalt types, concrete, matching slopes, sidewalks, curbs and speed bumps.
+- **Road Construction Tool:** Build roads with adjustable widths, slopes and lane markings.
+- **Road Painting:** Create lane lines, arrows, crossings, smooth curves, roundabouts and connected markings.
+- **Area Painting:** Fill custom-shaped areas with solid colors or hatching.
+- **Custom Patterns:** Draw your own markings, import PNG images and save favorites.
 
-## 🚦 Traffic Lights & Control
+## 🚦 Traffic Lights & Controllers
 
-*   **Modern Traffic Lights:** Circular lenses, realistic housings, vertical and horizontal layouts, adjustable lamps, symbols and countdowns.
-*   **Double-Sided Lights:** Independent settings and controller connections for each face.
-*   **Custom Lamp Symbols:** Use arrows, pedestrian and bicycle symbols, or individual custom drawings.
-*   **Traffic Controllers:** Build synchronized intersections with configurable timing and coordinated crossing signals.
-*   **Warning Lights:** Custom colors, single or dual lamps, adjustable layouts, flashing sequences and Redstone control.
+- **Modern Traffic Lights:** Realistic housings, multiple layouts, adjustable lamps, countdowns and custom symbols.
+- **Double-Sided Lights:** Independent settings and controller connections for each face.
+- **Traffic Controllers:** Synchronized intersections with configurable timing, transitions and on-demand pedestrian crossings.
+- **Warning Lights:** Custom colors, lamp arrangements, flashing sequences and Redstone control.
 
 ## 🪧 Signs & Displays
 
-*   **Traffic Signs:** Flexible mounting, angled placement and double-sided designs.
-*   **Road & Highway Signs:** Multiple sizes with editable text, arrows, colors and layouts.
-*   **Curve Direction Signs:** Single or multiple arrows, selectable colors, diagonal placement and connecting wide panels.
-*   **Custom Sign Workbench:** Design and save your own traffic signs.
-*   **Electronic Displays:** Multicolor LED screens, scrolling information displays and configurable speed limits.
+- **Traffic Signs:** Flexible mounting, angled placement and double-sided designs.
+- **Road & Highway Signs:** Connecting panels with editable text, arrows, colors and layouts.
+- **Curve Direction Signs:** Customizable chevrons, diagonal placement and connecting panels.
+- **Traffic Sign Workbench:** Design and save your own traffic signs.
+- **Electronic Displays:** Multicolor LED screens, scrolling information displays and electronic speed limits.
 
-## 🚧 Roadside Equipment
+## 🏙️ Urban Infrastructure
 
-*   **Poles & Lighting:** Standard and curved traffic poles, flexible equipment mounting and customizable colored street lamps.
-*   **Railings, Gates & Safety Barriers:** Connecting pedestrian railings, sloped sections, matching gates and reflective wire mesh barriers.
-*   **Bollards & Access Control:** Retractable hydraulic bollards, parking barriers and foldable barriers with supported wrench or Redstone controls.
-*   **Street Details:** Guardrails, bicycle lane separators, illuminated traffic island bollards and pedestrian request buttons.
+- **Traffic Poles:** Modular straight, curved and double-curved poles, including LED variants synchronized with traffic signals.
+- **Street Lighting:** Customizable colored street lamps with automatic lighting schedules.
+- **Pedestrian Crossings:** Synchronized ground-level LED lights and interactive request buttons with WAIT/WALK displays.
+- **Modular Bus Shelters:** Glass panels, roofs, sliding doors and benches.
+- **Street Details:** Connecting traffic islands, bicycle lane separators, illuminated bollards, manholes and drainage gullies.
 
-## 🎨 Tools & Optimization
+## 🚧 Barriers & Road Safety
 
-*   **Modern Interfaces:** Clean menus, intuitive controls and live previews.
-*   **Drawing Tools:** Pixel editors with adjustable pencil and eraser sizes, plus PNG import in supported editors.
-*   **Survival Ready:** Craft road materials and traffic equipment in Survival mode.
-*   **Performance-Focused:** Cached models, bounded caches and event-driven updates help reduce repeated work.
+- **Access Control:** Extendable boom barriers, retractable hydraulic bollards and folding scissor barriers with supported Redstone controls.
+- **Pedestrian Safety:** Connecting railings, sloped sections, matching gates and reflective wire mesh barriers.
+- **Roadside Equipment:** Guardrails, concrete barriers, construction fences, traffic cones, barrels and delineators.
 
-***
+## 🛠️ Tools & Customization
+
+- **Structure Blueprint Tool:** Copy, rotate and repeat structures with placement previews, adjustable spacing, material lists and undo support.
+- **Drawing Tools:** Pixel editors with adjustable brushes, erasers and PNG import.
+- **Modern Interfaces:** Intuitive configuration menus with live previews.
+- **Survival Ready:** Craft road materials, tools and traffic equipment in Survival mode.
+- **Performance-Focused:** Optimized rendering, caching and event-driven updates.
+
+---
 
 ## 🔄 TrafficCraft Migration
 
 Automatically converts supported TrafficCraft roads, signs, custom patterns, traffic lights and their settings.
 
-***
+---
 
 ## 💬 Feedback & Bug Reports
 
-### 🌆 Join Our Discord — CityWorks Community!
+Join the [CityWorks Community on Discord](https://discord.gg/sTH8jFeQMW) to share builds, get support, report bugs and suggest features.
 
-Join **CityWorks Community**, the shared community hub for **Traffic Engine, CraftDistrict and Sign Builder**!
-
-Connect with fellow Minecraft city builders, showcase your creations, get support, report bugs, suggest new features, and stay updated on the latest mod releases and development news.
-
-Whether you're designing custom signs, decorating detailed interiors or building realistic roads, there's a place for you in our community!  
-[![](https://media.forgecdn.net/attachments/description/1654475/description_8d3d7bb9-be40-45ef-ba7a-b5c2bbeb3934.png)](https://discord.gg/sTH8jFeQMW)
-
-***
+---
 
 ## Credits
 
