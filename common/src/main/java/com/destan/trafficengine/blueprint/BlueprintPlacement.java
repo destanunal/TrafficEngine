@@ -66,11 +66,11 @@ public final class BlueprintPlacement {
     public static boolean complete(List<BlueprintPlan.Cell> cells){
         Map<BlockPos,BlockState> states=new HashMap<>();for(var c:cells)states.put(c.pos(),c.state());
         for(var c:cells){BlockState s=c.state();BlockPos p=c.pos();
-            if(s.getBlock() instanceof CurvedTrafficPoleBlock){
+            if(s.getBlock() instanceof CurvedTrafficPoleBlock pole){
                 BlockPos origin=CurvedTrafficPoleBlock.masterPos(p,s);
-                for(int i=0;i<CurvedTrafficPoleBlock.partCount();i++){
+                for(int i=0;i<pole.cellCount();i++){
                     var other=states.get(CurvedTrafficPoleBlock.partPos(origin,s.getValue(CurvedTrafficPoleBlock.FACING),i));
-                    if(other==null||!other.is(s.getBlock())||other.getValue(CurvedTrafficPoleBlock.PART)!=i||other.getValue(CurvedTrafficPoleBlock.FACING)!=s.getValue(CurvedTrafficPoleBlock.FACING))return false;
+                    if (!pole.matches(other, s.getValue(CurvedTrafficPoleBlock.FACING), i)) return false;
                 }
             }
             if(s.getBlock() instanceof LedDeviceBlock led)for(BlockPos part:led.blueprintParts(p,s))if(!(states.getOrDefault(part,Blocks.AIR.defaultBlockState()).getBlock() instanceof LedDevicePartBlock))return false;

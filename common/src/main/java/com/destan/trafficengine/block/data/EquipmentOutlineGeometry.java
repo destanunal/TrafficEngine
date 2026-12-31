@@ -13,12 +13,17 @@ public final class EquipmentOutlineGeometry {
     private static final Map<BlockState,float[]> CACHE=new IdentityHashMap<>();
     private EquipmentOutlineGeometry() {}
     public static boolean supports(BlockState state) {
-        return state.getBlock() instanceof TrafficLightBlock || state.getBlock() instanceof RoadInformationSignBlock
+        return state.getBlock() instanceof TrafficLightRequestButtonBlock || state.getBlock() instanceof TrafficLightBlock || state.getBlock() instanceof RoadInformationSignBlock
             || state.getBlock() instanceof ChevronPanelBlock || state.getBlock() instanceof SlopedPedestrianRailingBlock
             || state.getBlock() instanceof TrafficConeBlock;
     }
     public static float[] edges(BlockState state) {
         if(state.hasProperty(TrafficLightBlock.WATERLOGGED))state=state.setValue(TrafficLightBlock.WATERLOGGED,false);
+        if (state.getBlock() instanceof TrafficLightRequestButtonBlock) {
+            state = state.setValue(TrafficLightRequestButtonBlock.POWERED, false)
+                    .setValue(TrafficLightRequestButtonBlock.ACTIVATED, false);
+        }
+        if (state.getBlock() instanceof SignalLedBlock) state = state.setValue(SignalLedBlock.LOCAL_SCHEDULE, false);
         if(state.getBlock() instanceof ChevronPanelBlock) {
             // These settings only change the printed face/caps, never the envelope.
             state=state.setValue(ChevronPanelBlock.ARROW_RIGHT,false).setValue(ChevronPanelBlock.RED_WHITE,false)
@@ -39,6 +44,14 @@ public final class EquipmentOutlineGeometry {
         if(edges!=null)return edges;
         List<float[]> parts=new ArrayList<>();
         if(state.getBlock() instanceof TrafficLightBlock)light(state,parts);
+        else if (state.getBlock() instanceof TrafficLightRequestButtonBlock) {
+            AABB body = TrafficLightRequestButtonBlock.housingShape(state).bounds();
+            parts.add(TrafficSignOutlineGeometry.box(body, Direction.NORTH, false));
+            double low = state.getValue(TrafficLightRequestButtonBlock.LOWER_POLE) ? 0
+                    : -2 * state.getValue(TrafficLightRequestButtonBlock.SINK);
+            box(parts, Direction.NORTH, false, 7, low, 7, 9, body.minY * 16, 9);
+            box(parts, Direction.NORTH, false, 7, body.maxY * 16, 7, 9, 16, 9);
+        }
         else if(state.getBlock() instanceof RoadInformationSignBlock)road(state,parts);
         else if(state.getBlock() instanceof ChevronPanelBlock)chevron(state,parts);
         else if(state.getBlock() instanceof SlopedPedestrianRailingBlock)railing(state,parts);
@@ -73,6 +86,24 @@ public final class EquipmentOutlineGeometry {
     private static void light(BlockState state,List<float[]> parts) {
         Direction facing=state.getValue(TrafficLightBlock.FACING);
         TrafficLightModel model=state.getValue(TrafficLightBlock.MODEL);
+        if (state.getBlock() instanceof SignalLedBlock) {
+            state.getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).forAllBoxes((x, y, z, X, Y, Z) ->
+                box(parts, Direction.NORTH, false, x * 16, y * 16, z * 16, X * 16, Y * 16, Z * 16));
+            return;
+        }
+        SignalLayout layout = SignalLayout.of(state);
+        if (layout != SignalLayout.STANDARD) {
+            boolean diagonal = state.getValue(TrafficLightBlock.DIAGONAL);
+            double bottom = layout.bottom();
+            double half = layout.halfWidth();
+            box(parts, facing, diagonal, 8 - half, bottom, SignalLayout.FRONT, 8 + half, 15.75, SignalLayout.REAR);
+            if (layout == SignalLayout.LEFT || layout == SignalLayout.RIGHT) {
+                double x = 16 - layout.x(3);
+                box(parts, facing, diagonal, x - half, -.75, SignalLayout.FRONT, x + half, 5.75, SignalLayout.REAR);
+            }
+            box(parts, facing, false, 7, 0, 7, 9, bottom, 9);
+            return;
+        }
         if(state.getBlock() instanceof WarningLightBlock) {
             boolean horizontal=state.getValue(WarningLightBlock.HORIZONTAL),diagonal=state.getValue(TrafficLightBlock.DIAGONAL);
             boolean pair=model.getLightsCount()!=1;
@@ -106,7 +137,8 @@ public final class EquipmentOutlineGeometry {
         box(parts,facing,false,7,0,7,9,Math.max(0,bottom),9);
     }
     private static void body(List<float[]> parts,TrafficLightModel model,Direction facing,boolean diagonal) {
-        box(parts,facing,diagonal,4,model.getHitboxBottom(),model==TrafficLightModel.FOUR_LIGHTS?.5:1,12,model.getHitboxTop(),6);
+        box(parts, facing, diagonal, 8 - SignalLayout.SHELL_HALF, model.getHitboxBottom(), SignalLayout.FRONT,
+                8 + SignalLayout.SHELL_HALF, model.getHitboxTop(), SignalLayout.REAR);
     }
     private static void road(BlockState state,List<float[]> parts) {
         var kind=((RoadInformationSignBlock)state.getBlock()).kind();

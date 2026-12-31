@@ -1,1 +1,1 @@
-{"parent":"trafficengine:block/retractable_barrier"}
+{"parent":"trafficengine:block/retractable_barrier","display":{"gui":{"rotation":[30,225,0],"translation":[0,-1.32,0],"scale":[0.49,0.49,0.49]}}}

@@ -303,6 +303,7 @@ public class TrafficSignPostBlock extends Block implements SimpleWaterloggedBloc
         // a second half-block arm through it; vertical traffic-post columns stay unchanged.
         if (pState.getValue(AXIS) != Axis.Y && pDirection.getAxis().isVertical()
                 && pTargetState.getBlock() instanceof WarningLightBlock && pTargetState.getValue(WarningLightBlock.COMPACT)) return false;
+        if (pTargetState.getBlock() instanceof StreetIslandBlock) return pDirection.getAxis().isVertical();
         boolean flag = this.isSameBlock(pTargetState);
         boolean canConnect = false;
 

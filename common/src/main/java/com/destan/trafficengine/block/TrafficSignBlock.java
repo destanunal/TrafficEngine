@@ -495,7 +495,7 @@ public class TrafficSignBlock extends BaseEntityBlock implements SimpleWaterlogg
     private static boolean directSupport(BlockState state, Direction side) {
         if (!side.getAxis().isHorizontal()) return false;
         if (state.getBlock() instanceof TrafficLightBlock) {
-            return (state.getBlock() instanceof HorizontalTrafficLightBlock || !state.getValue(TrafficLightBlock.DIAGONAL)) && side == state.getValue(TrafficLightBlock.FACING).getOpposite();
+            return (state.getBlock() instanceof HorizontalTrafficLightBlock || !state.hasProperty(TrafficLightBlock.DIAGONAL) || !state.getValue(TrafficLightBlock.DIAGONAL)) && side == state.getValue(TrafficLightBlock.FACING).getOpposite();
         }
         if (state.getBlock() instanceof RoadBarrierFenceBlock) return side.getAxis() == state.getValue(RoadBarrierFenceBlock.FACING).getAxis();
         if (state.getBlock() instanceof ConcreteBarrierBlock) return side.getAxis() == state.getValue(ConcreteBarrierBlock.FACING).getAxis();

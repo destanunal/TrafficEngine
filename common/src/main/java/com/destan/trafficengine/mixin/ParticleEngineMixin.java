@@ -80,8 +80,11 @@ public class ParticleEngineMixin {
         } else if (state.getBlock() instanceof com.destan.trafficengine.block.TrafficLightRequestButtonBlock
                 || state.getBlock() instanceof com.destan.trafficengine.block.WarningLightBlock) {
             trafficengine$breakParticleDenominator = 4;
+        } else if (state.getBlock() instanceof com.destan.trafficengine.block.StreetIslandBlock) {
+            trafficengine$breakParticleDenominator = 5;
         } else if (state.getBlock() instanceof com.destan.trafficengine.block.CurvedTrafficPoleBlock) {
-            trafficengine$breakParticleDenominator = 2;
+            trafficengine$breakParticleNumerator = 18;
+            trafficengine$breakParticleDenominator = 25;
         } else if (state.getBlock() instanceof LedDevicePartBlock) {
             trafficengine$breakParticleDenominator = 8;
         } else if (state.getBlock() instanceof LedDeviceBlock display && display.getDeviceType().isTrafficDisplay()) {

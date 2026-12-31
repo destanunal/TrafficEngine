@@ -1,9 +1,7 @@
 package com.destan.trafficengine.block;
 
-import java.util.Arrays;
+import com.destan.trafficengine.block.data.SignalLayout;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
 
 import com.destan.trafficengine.block.data.compat.TrafficLightDirection;
 import com.destan.trafficengine.block.data.compat.TrafficLightMode;
@@ -62,6 +60,7 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final BooleanProperty DIAGONAL = BooleanProperty.create("diagonal");
+    public static final EnumProperty<SignalLayout> LAYOUT = EnumProperty.create("layout", SignalLayout.class);
     public static final EnumProperty<TrafficLightModel> MODEL = EnumProperty.create("model", TrafficLightModel.class);
 
     @Deprecated public static final EnumProperty<TrafficLightVariant> VARIANT = EnumProperty.create("variant", TrafficLightVariant.class);
@@ -70,36 +69,18 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
 
     public static final VoxelShape SHAPE_COMMON = Block.box(7, 0, 7, 9, 16, 9);
 
-    private static final Map<TrafficLightModel, Map<Direction, VoxelShape>> shapes = new HashMap<>();
-    private static final Map<TrafficLightModel, Map<Direction, VoxelShape>> diagonalShapes = new HashMap<>();
+    private static final VoxelShape[][] SHELLS = new VoxelShape[TrafficLightModel.values().length][8];
     static {
-        Arrays.stream(TrafficLightModel.values()).forEach(x -> {
-            Map<Direction, VoxelShape> voxelShapes = new HashMap<>();
-            if (x == TrafficLightModel.FOUR_LIGHTS) {
-                voxelShapes.put(Direction.NORTH, Shapes.or(Block.box(4, -6.5, 0.5, 12, 16, 6),
-                    Block.box(6, 2, 5.75, 10, 4, 7.25), Block.box(6, 12, 5.75, 10, 14, 7.25)));
-                voxelShapes.put(Direction.SOUTH, Shapes.or(Block.box(4, -6.5, 10, 12, 16, 15.5),
-                    Block.box(6, 2, 8.75, 10, 4, 10.25), Block.box(6, 12, 8.75, 10, 14, 10.25)));
-                voxelShapes.put(Direction.EAST, Shapes.or(Block.box(10, -6.5, 4, 15.5, 16, 12),
-                    Block.box(8.75, 2, 6, 10.25, 4, 10), Block.box(8.75, 12, 6, 10.25, 14, 10)));
-                voxelShapes.put(Direction.WEST, Shapes.or(Block.box(0.5, -6.5, 4, 6, 16, 12),
-                    Block.box(5.75, 2, 6, 7.25, 4, 10), Block.box(5.75, 12, 6, 7.25, 14, 10)));
-            } else {
-                voxelShapes.put(Direction.NORTH, Block.box(4, x.getHitboxBottom(), 1, 12, x.getHitboxTop(), 6));
-                voxelShapes.put(Direction.SOUTH, Block.box(4, x.getHitboxBottom(), 10, 12, x.getHitboxTop(), 15));
-                voxelShapes.put(Direction.EAST, Block.box(10, x.getHitboxBottom(), 4, 15, x.getHitboxTop(), 12));
-                voxelShapes.put(Direction.WEST, Block.box(1, x.getHitboxBottom(), 4, 6, x.getHitboxTop(), 12));
+        for (TrafficLightModel model : TrafficLightModel.values()) {
+            for (Direction facing : Direction.Plane.HORIZONTAL) {
+                int index = facing.get2DDataValue();
+                VoxelShape body = SignalLayout.housing(facing, 8, SignalLayout.SHELL_HALF,
+                        model.getHitboxBottom(), model.getHitboxTop());
+                VoxelShape[] row = SHELLS[model.ordinal()];
+                row[index] = Shapes.or(SHAPE_COMMON, body).optimize();
+                row[index + 4] = Shapes.or(SHAPE_COMMON, DiagonalVoxelShapes.rotateClockwise45(body)).optimize();
             }
-            voxelShapes.replaceAll((direction,shape) -> Shapes.or(SHAPE_COMMON,shape).optimize());
-            shapes.put(x, voxelShapes);
-
-            Map<Direction, VoxelShape> rotated = new HashMap<>();
-            voxelShapes.forEach((direction, shape) -> rotated.put(
-                direction,
-                DiagonalVoxelShapes.rotateClockwise45(Shapes.or(SHAPE_COMMON, shape))
-            ));
-            diagonalShapes.put(x, rotated);
-        });
+        }
     }
 
     private static final SoundType LAMP_SOUNDS = new SoundType(SoundType.ANVIL.getVolume(), SoundType.ANVIL.getPitch(),
@@ -113,12 +94,10 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
             .requiresCorrectToolForDrops()
             .sound(LAMP_SOUNDS)
         );
-        this.registerDefaultState(this.stateDefinition.any()
-            .setValue(FACING, Direction.NORTH)
-            .setValue(DIAGONAL, false)
-            .setValue(MODEL, TrafficLightModel.THREE_LIGHTS)
-        );
-        this.registerDefaultState(this.stateDefinition.any().setValue(WATERLOGGED, false).setValue(FACING, Direction.NORTH).setValue(DIAGONAL, false).setValue(MODEL, TrafficLightModel.THREE_LIGHTS));
+        BlockState state = stateDefinition.any().setValue(WATERLOGGED, false).setValue(FACING, Direction.NORTH)
+            .setValue(MODEL, TrafficLightModel.THREE_LIGHTS);
+        if (state.hasProperty(DIAGONAL)) state = state.setValue(DIAGONAL, false);
+        registerDefaultState(state.hasProperty(LAYOUT) ? state.setValue(LAYOUT, SignalLayout.STANDARD) : state);
     }
 
     @Override
@@ -127,16 +106,18 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
     }
 
     protected static VoxelShape getCachedShape(TrafficLightModel model,Direction direction,boolean diagonal) {
-        return (diagonal?diagonalShapes:shapes).get(model).get(direction);
+        return SHELLS[model.ordinal()][direction.get2DDataValue() + (diagonal ? 4 : 0)];
     }
 
     @Override
     public VoxelShape getShape(BlockState pState, BlockGetter pLevel, BlockPos pPos, CollisionContext pContext) {
         TrafficLightModel model = pState.getValue(MODEL);
         Direction facing = pState.getValue(FACING);
-        return pState.getValue(DIAGONAL)
-            ? diagonalShapes.get(model).get(facing)
-            : shapes.get(model).get(facing);
+        SignalLayout layout = SignalLayout.of(pState);
+        if (layout != SignalLayout.STANDARD) {
+            return layout.shape(facing, pState.getValue(DIAGONAL));
+        }
+        return getCachedShape(model, facing, pState.getValue(DIAGONAL));
     }
 
     @Override
@@ -146,6 +127,13 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
            pLevel.scheduleTick(pCurrentPos, Fluids.WATER, Fluids.WATER.getTickDelay(pLevel));
         }
   
+        if (pFacing.getAxis().isVertical() && pLevel.isClientSide()) {
+            // A footing or second LED on the far side of a lamp can also change the strip length.
+            BlockPos pole = SignalLedBlock.isUpright(pState) ? pCurrentPos
+                : SignalLedBlock.carriesLamp(pState) ? pCurrentPos.relative(pFacing.getOpposite()) : null;
+            if (pole != null && (pole == pCurrentPos || SignalLedBlock.isUpright(pLevel.getBlockState(pole)))
+                    && pLevel.getBlockEntity(pole) instanceof TrafficLightBlockEntity light) light.invalidateStrip();
+        }
         return super.updateShape(pState, pFacing, pFacingState, pLevel, pCurrentPos, pFacingPos);
     }
 
@@ -162,7 +150,14 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
 
     @Override
     public BlockState mirror(BlockState pState, Mirror pMirror) {
-        return pState.rotate(pMirror.getRotation(pState.getValue(FACING)));
+        BlockState mirrored = pState.rotate(pMirror.getRotation(pState.getValue(FACING)));
+        if (pMirror == Mirror.NONE || !pState.hasProperty(LAYOUT)) return mirrored;
+        if (pState.getValue(DIAGONAL)) mirrored = mirrored.rotate(Rotation.COUNTERCLOCKWISE_90);
+        return switch (pState.getValue(LAYOUT)) {
+            case LEFT -> mirrored.setValue(LAYOUT, SignalLayout.RIGHT);
+            case RIGHT -> mirrored.setValue(LAYOUT, SignalLayout.LEFT);
+            default -> mirrored;
+        };
     }
 
     @Override
@@ -197,7 +192,9 @@ public class TrafficLightBlock extends ColorableBlock implements SimpleWaterlogg
     @Override
     protected void createBlockStateDefinition(Builder<Block, BlockState> pBuilder) {
         super.createBlockStateDefinition(pBuilder);
-        pBuilder.add(WATERLOGGED, FACING, DIAGONAL, MODEL);
+        pBuilder.add(WATERLOGGED, FACING, MODEL);
+        if (!(this instanceof SignalLedBlock)) pBuilder.add(DIAGONAL);
+        if (getClass() == TrafficLightBlock.class) pBuilder.add(LAYOUT);
     }
 
     public boolean isPathfindable(BlockState pState, PathComputationType pType) {

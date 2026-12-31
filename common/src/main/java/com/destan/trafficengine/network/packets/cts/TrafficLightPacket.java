@@ -1,5 +1,6 @@
 package com.destan.trafficengine.network.packets.cts;
 
+import com.destan.trafficengine.block.data.SignalLayout;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Arrays;
@@ -9,6 +10,8 @@ import com.destan.trafficengine.network.NetworkPacketContext;
 import com.destan.trafficengine.network.NetworkPacketData;
 import com.destan.trafficengine.util.NbtPositions;
 import com.destan.trafficengine.block.TrafficLightBlock;
+import com.destan.trafficengine.block.SignalLedBlock;
+import com.destan.trafficengine.block.data.SignalLedSettings;
 import com.destan.trafficengine.block.data.TrafficLightColor;
 import com.destan.trafficengine.block.data.TrafficLightControlType;
 import com.destan.trafficengine.block.data.TrafficLightIcon;
@@ -43,10 +46,20 @@ public class TrafficLightPacket extends NetworkPacketData {
     private Collection<TrafficLightColor> enabledColors;
     private TrafficLightType type;
     private TrafficLightModel model;
+    private SignalLayout layout = SignalLayout.STANDARD;
+    private SignalLedSettings ledSettings = SignalLedSettings.DEFAULT;
+
+    public TrafficLightPacket withAppearance(SignalLayout layout, SignalLedSettings settings, int secondaryId) {
+        this.secondaryId = secondaryId;
+        this.layout = layout;
+        this.ledSettings = settings;
+        return this;
+    }
     private TrafficLightIcon icon;
     private TrafficLightControlType controlType;
     private TrafficLightColor[] colors;
     private int phaseId;
+    private int secondaryId;
     private Collection<Integer> additionalPedestrianStopIds = List.of();
     private boolean scheduleEnabled;
     private com.destan.trafficengine.data.PixelPattern mask = com.destan.trafficengine.data.PixelPattern.EMPTY;
@@ -83,6 +96,9 @@ public class TrafficLightPacket extends NetworkPacketData {
         nbt.put(NBT_ENABLED_COLORS, enabledColorsList);
         nbt.putByte(NBT_TYPE, type.getIndex());
         nbt.putByte(NBT_MODEL, model.getLightsCount());
+        nbt.putString("Layout", layout.getSerializedName());
+        ledSettings.write(nbt);
+        nbt.putInt("SecondaryId", secondaryId);
         nbt.putByte(NBT_ICON, icon.getIndex());
         nbt.putByte(NBT_CONTROL_TYPE, controlType.getIndex());
         ListTag colorsList = new ListTag();
@@ -104,6 +120,12 @@ public class TrafficLightPacket extends NetworkPacketData {
         this.type = TrafficLightType.getTypeByIndex(nbt.getByte(NBT_TYPE));
         this.enabledColors = nbt.getList(NBT_ENABLED_COLORS, Tag.TAG_BYTE).stream().map(x -> TrafficLightColor.getColorByGroupIndex(((ByteTag)x).getAsByte(), type)).toList();
         this.model = TrafficLightModel.getModelByLightsCount(nbt.getByte(NBT_MODEL));
+        ledSettings = SignalLedSettings.read(nbt);
+        secondaryId = nbt.getInt("SecondaryId");
+        layout = SignalLayout.STANDARD;
+        for (SignalLayout candidate : SignalLayout.values()) {
+            if (candidate.getSerializedName().equals(nbt.getString("Layout"))) layout = candidate;
+        }
         this.icon = TrafficLightIcon.getIconByIndex(nbt.getByte(NBT_ICON));
         this.controlType = TrafficLightControlType.getControlTypeByIndex(nbt.getByte(NBT_CONTROL_TYPE));
         this.colors = nbt.getList(NBT_COLORS, Tag.TAG_BYTE).stream().map(x -> TrafficLightColor.getColorByGroupIndex(((ByteTag)x).getAsByte(), type)).toArray(TrafficLightColor[]::new);
@@ -123,15 +145,31 @@ public class TrafficLightPacket extends NetworkPacketData {
                     && player.distanceToSqr(packet.pos.getX()+.5, packet.pos.getY()+.5, packet.pos.getZ()+.5) <= 64
                     && level.mayInteract(player, packet.pos)
                     && player.mayUseItemAt(packet.pos, net.minecraft.core.Direction.UP, player.getMainHandItem())
-                    && level.getBlockState(packet.pos).getBlock() instanceof TrafficLightBlock
+                    && (level.getBlockState(packet.pos).getBlock() instanceof TrafficLightBlock
+                        || level.getBlockState(packet.pos).getBlock() instanceof com.destan.trafficengine.block.LedCurvedPoleBlock)
                     && !(level.getBlockState(packet.pos).getBlock() instanceof com.destan.trafficengine.block.WarningLightBlock)) {
                 BlockState state = level.getBlockState(packet.pos);
                 if(packet.signalFace==1 && !(state.getBlock() instanceof com.destan.trafficengine.block.DoubleTrafficLightBlock))return;
                 var modelProperty=packet.signalFace==1?com.destan.trafficengine.block.DoubleTrafficLightBlock.BACK_MODEL:TrafficLightBlock.MODEL;
-                if (state.getValue(modelProperty) != packet.model) {
-                    level.setBlockAndUpdate(packet.pos, state.setValue(modelProperty, packet.model));
+                boolean curve = state.getBlock() instanceof com.destan.trafficengine.block.LedCurvedPoleBlock;
+                if (curve && state.getValue(com.destan.trafficengine.block.CurvedTrafficPoleBlock.PART) != 0) return;
+                BlockState updated = curve ? state : state.setValue(modelProperty, packet.model);
+                if (state.hasProperty(TrafficLightBlock.LAYOUT)) {
+                    if (!packet.layout.supports(packet.model)) return;
+                    updated = updated.setValue(TrafficLightBlock.LAYOUT, packet.layout);
                 }
+                if (state.hasProperty(SignalLedBlock.LOCAL_SCHEDULE)) {
+                    updated = updated.setValue(SignalLedBlock.LOCAL_SCHEDULE, packet.controlType == TrafficLightControlType.OWN_SCHEDULE);
+                    if (state.getBlock() instanceof SignalLedBlock led && led.isGround()) packet.icon = TrafficLightIcon.PEDESTRIAN;
+                    packet.type = TrafficLightType.NOCOUNTDOWN;
+                }
+                if (updated != state) level.setBlockAndUpdate(packet.pos, updated);
                 if (com.destan.trafficengine.util.SignalFaces.get(level,packet.pos,packet.signalFace) instanceof TrafficLightBlockEntity blockEntity) {
+                    if (state.hasProperty(SignalLedBlock.LOCAL_SCHEDULE)) blockEntity.setLedSettings(packet.ledSettings);
+                    if (curve) blockEntity.setWideStrip((packet.model.ordinal() & 1) != 0);
+                    boolean separate = SignalLayout.of(updated).modular() && packet.controlType == TrafficLightControlType.REMOTE
+                        && com.destan.trafficengine.data.TrafficLightSchedule.isValidPhaseId(packet.secondaryId);
+                    blockEntity.setSecondaryId(separate ? packet.secondaryId : 0);
                     if (blockEntity.isRunning() != packet.scheduleEnabled) blockEntity.setRunning(packet.scheduleEnabled);
                     if (blockEntity.getControlType() != packet.controlType) blockEntity.setControlType(packet.controlType);
                     if (blockEntity.getPhaseIdForEditing() != packet.phaseId) blockEntity.queuePhaseId(packet.phaseId);
@@ -144,6 +182,7 @@ public class TrafficLightPacket extends NetworkPacketData {
                     if (!Arrays.equals(blockEntity.getColorSlots(), packet.colors)) blockEntity.setColorSlots(packet.colors);
                     if (packet.controlType == TrafficLightControlType.STATIC) blockEntity.enableOnlyColors(packet.enabledColors);
                     if (blockEntity.getTLType() != packet.type) blockEntity.setType(packet.type);
+                    com.destan.trafficengine.block.LedPoleNetwork.synchronize(level, player, blockEntity);
                 }
                 level.blockEntityChanged(packet.pos);
             }

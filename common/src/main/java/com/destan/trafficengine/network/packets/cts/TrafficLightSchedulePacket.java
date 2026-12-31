@@ -73,6 +73,7 @@ public class TrafficLightSchedulePacket extends NetworkPacketData {
                         blockEntity.setControlType(TrafficLightControlType.OWN_SCHEDULE);
                     }
                     blockEntity.setSchedule(packet.schedules.get(0));
+                    com.destan.trafficengine.block.LedPoleNetwork.synchronize(level, player, blockEntity);
                 }
                 level.blockEntityChanged(packet.pos);
             }

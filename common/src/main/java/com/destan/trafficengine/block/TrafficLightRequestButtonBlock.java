@@ -54,13 +54,14 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
     public static final net.minecraft.world.level.block.state.properties.IntegerProperty SINK = TrafficPoleBaseBlock.SINK;
     private static int supportSink(BlockState below, BlockGetter world, BlockPos pos) {
         if (below.getBlock() instanceof TrafficPoleBaseBlock) return below.getValue(TrafficPoleBaseBlock.SINK);
-        if (below.getBlock() instanceof TrafficSignPostBlock && below.getValue(TrafficSignPostBlock.AXIS) == Direction.Axis.Y)
+        if (SignalLedBlock.isUpright(below) || below.getBlock() instanceof TrafficSignPostBlock && below.getValue(TrafficSignPostBlock.AXIS) == Direction.Axis.Y)
             return RailingGeometry.sinkFor(world.getBlockState(pos.below(2)));
         return RailingGeometry.sinkFor(below);
     }
     /** Full-height carriers already own the centre stem below the button's block. */
     public static boolean hasLowerPole(BlockState below) {
         return below.getBlock() instanceof TrafficSignPostBlock && below.getValue(TrafficSignPostBlock.AXIS) == Direction.Axis.Y
+                || SignalLedBlock.isUpright(below)
                 || below.getBlock() instanceof TrafficPoleBaseBlock
                 || below.getBlock() instanceof TrafficLightRequestButtonBlock;
     }
@@ -70,31 +71,25 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
     }
     private static final VoxelShape[][][] SUNK_SHAPES = new VoxelShape[9][4][2];
     private static final VoxelShape[][] HOUSING_SHAPES = new VoxelShape[9][4];
-    public static final int PRESS_DURATION = 8;
+    public static final int PRESS_DURATION = 25;
 
     public static final VoxelShape SHAPE_COMMON = Block.box(7, 0, 7, 9, 16, 9);
 
-    public static final VoxelShape SHAPE_NORTH = Shapes.or(Block.box(5.5, 1, 3.5, 10.5, 15, 9.22), SHAPE_COMMON);
-    public static final VoxelShape SHAPE_SOUTH = Shapes.or(Block.box(5.5, 1, 6.78, 10.5, 15, 12.5), SHAPE_COMMON);
-    public static final VoxelShape SHAPE_EAST = Shapes.or(Block.box(6.78, 1, 5.5, 12.5, 15, 10.5), SHAPE_COMMON);
-    public static final VoxelShape SHAPE_WEST = Shapes.or(Block.box(3.5, 1, 5.5, 9.22, 15, 10.5), SHAPE_COMMON);
-    
     static {
         for (Direction facing : Direction.Plane.HORIZONTAL) {
-            VoxelShape shape=switch(facing) { case NORTH -> SHAPE_NORTH; case SOUTH -> SHAPE_SOUTH; case EAST -> SHAPE_EAST; default -> SHAPE_WEST; };
             // Keep the button housing lowered, but never duplicate a lower carrier's stem.
-            VoxelShape housing=switch(facing) {
-                case NORTH -> Block.box(5.5,1,3.5,10.5,15,9.22);
-                case SOUTH -> Block.box(5.5,1,6.78,10.5,15,12.5);
-                case EAST -> Block.box(6.78,1,5.5,12.5,15,10.5);
-                default -> Block.box(3.5,1,5.5,9.22,15,10.5);
+            VoxelShape housing = switch(facing) {
+                case NORTH -> Block.box(5.5,1,3.5,10.5,15,6.7);
+                case SOUTH -> Block.box(5.5,1,9.3,10.5,15,12.5);
+                case EAST -> Block.box(9.3,1,5.5,12.5,15,10.5);
+                default -> Block.box(3.5,1,5.5,6.7,15,10.5);
             };
             for(int sink=0;sink<=8;sink++) {
                 int index = facing.get2DDataValue();
                 VoxelShape lowered = housing.move(0, -sink / 8D, 0);
                 HOUSING_SHAPES[sink][index] = lowered;
-                SUNK_SHAPES[sink][index][0] = Shapes.or(shape.move(0, -sink / 8D, 0), SHAPE_COMMON);
-                SUNK_SHAPES[sink][index][1] = Shapes.or(lowered, SHAPE_COMMON);
+                SUNK_SHAPES[sink][index][0] = Shapes.or(lowered, Block.box(7, -2 * sink, 7, 9, 16, 9)).optimize();
+                SUNK_SHAPES[sink][index][1] = sink == 0 ? SUNK_SHAPES[0][index][0] : Shapes.or(lowered, SHAPE_COMMON).optimize();
             }
         }
     }
@@ -136,9 +131,8 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
             return InteractionResult.FAIL;
 
         if (!pLevel.isClientSide) {
-            boolean accepted = pLevel.getBlockEntity(pPos) instanceof TrafficLightRequestButtonBlockEntity button
-                    && button.activate();
-            pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, true).setValue(ACTIVATED, accepted));
+            if (pLevel.getBlockEntity(pPos) instanceof TrafficLightRequestButtonBlockEntity button) button.activate();
+            pLevel.setBlockAndUpdate(pPos, pState.setValue(POWERED, true));
             pLevel.playSound(null, pPos, SoundEvents.METAL_PRESSURE_PLATE_CLICK_ON, SoundSource.BLOCKS, 0.3F, 0.9F);
             pLevel.scheduleTick(pPos, this, PRESS_DURATION);
             pLevel.gameEvent(pPlayer, GameEvent.BLOCK_ACTIVATE, pPos);
@@ -161,6 +155,12 @@ public class TrafficLightRequestButtonBlock extends BaseEntityBlock implements S
            pLevel.scheduleTick(pCurrentPos, Fluids.WATER, Fluids.WATER.getTickDelay(pLevel));
         }
   
+        if (pLevel.isClientSide() && pFacing.getAxis().isVertical()) {
+            BlockPos pole = pCurrentPos.relative(pFacing.getOpposite());
+            if (SignalLedBlock.isUpright(pLevel.getBlockState(pole))
+                    && pLevel.getBlockEntity(pole) instanceof com.destan.trafficengine.block.entity.TrafficLightBlockEntity light)
+                light.invalidateStrip();
+        }
         return pFacing == Direction.DOWN ? supportedState(pState,pLevel,pCurrentPos) : pState;
     }
 

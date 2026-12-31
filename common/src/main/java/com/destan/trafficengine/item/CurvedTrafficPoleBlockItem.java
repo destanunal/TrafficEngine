@@ -10,6 +10,9 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class CurvedTrafficPoleBlockItem extends BlockItem {
     public CurvedTrafficPoleBlockItem(Block block,Properties properties){super(block,properties);}
     @Override protected boolean placeBlock(BlockPlaceContext context,BlockState state) {
-        return ((CurvedTrafficPoleBlock)getBlock()).placeAssembly(context,state);
+        if (!((CurvedTrafficPoleBlock)getBlock()).placeAssembly(context,state)) return false;
+        if (getBlock() instanceof com.destan.trafficengine.block.LedCurvedPoleBlock)
+            com.destan.trafficengine.block.LedPoleNetwork.inherit(context);
+        return true;
     }
 }

@@ -12,9 +12,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.world.level.block.state.BlockState;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.RenderType;
-import org.joml.Matrix4f;
 
 import java.util.Map;
 
@@ -34,11 +32,6 @@ public class HorizontalTrafficLightBlockEntityRenderer extends RotatableBlockEnt
         super(context);
     }
 
-    private static final int[] DIGIT_SEGMENTS = {
-            0b0111111, 0b0000110, 0b1011011, 0b1001111, 0b1100110,
-            0b1101101, 0b1111101, 0b0000111, 0b1111111, 0b1101111
-    };
-
     private static void loadCache() { timerPersistence.load(); }
     private static void saveCache(String key, long duration) { timerPersistence.remember(key, duration); }
     public static void flushTimerCache() { timerPersistence.flush(false); }
@@ -51,38 +44,6 @@ public class HorizontalTrafficLightBlockEntityRenderer extends RotatableBlockEnt
         lastLitTimes.clear();
         timerPersistence.reset();
         cacheLoaded = false;
-    }
-
-    private void drawRect(VertexConsumer vc, PoseStack poseStack, float x, float y, float w, float h, int color) {
-        Matrix4f m = poseStack.last().pose();
-        int a = (color >> 24) & 0xFF;
-        int r = (color >> 16) & 0xFF;
-        int g = (color >> 8) & 0xFF;
-        int b = color & 0xFF;
-
-        vc.addVertex(m, x, y, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x + w, y, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x + w, y + h, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x, y + h, 0).setColor(r, g, b, a);
-
-        vc.addVertex(m, x + w, y, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x, y, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x, y + h, 0).setColor(r, g, b, a);
-        vc.addVertex(m, x + w, y + h, 0).setColor(r, g, b, a);
-    }
-
-    private void renderDigit(PoseStack poseStack, VertexConsumer vc, int digit, float width, float height, float thickness, int color) {
-        if (digit < 0 || digit > 9) return;
-        int mask = DIGIT_SEGMENTS[digit];
-        float mid = height / 2.0f;
-
-        if ((mask & 0b0000001) != 0) drawRect(vc, poseStack, 0, 0, width, thickness, color);
-        if ((mask & 0b0000010) != 0) drawRect(vc, poseStack, width - thickness, 0, thickness, mid, color);
-        if ((mask & 0b0000100) != 0) drawRect(vc, poseStack, width - thickness, mid, thickness, mid, color);
-        if ((mask & 0b0001000) != 0) drawRect(vc, poseStack, 0, height - thickness, width, thickness, color);
-        if ((mask & 0b0010000) != 0) drawRect(vc, poseStack, 0, mid, thickness, mid, color);
-        if ((mask & 0b0100000) != 0) drawRect(vc, poseStack, 0, 0, thickness, mid, color);
-        if ((mask & 0b1000000) != 0) drawRect(vc, poseStack, 0, mid - thickness / 2.0f, width, thickness, color);
     }
 
     private int getRealRemainingSeconds(TrafficLightBlockEntity be, int rawColorCode) {
@@ -231,42 +192,14 @@ public class HorizontalTrafficLightBlockEntityRenderer extends RotatableBlockEnt
         graphics.poseStack().popPose();
 
         // 2. SAYACI ÇİZ
-        if (showTimer && isAnyLightOn && timerSlotIndex != -1) {
-
-            if (remainingSeconds > 0) {
-                graphics.poseStack().pushPose();
-
-                // Çizim yönü sağa doğru olduğu için sayaç X pozisyonu artar
-                float timerX = startX + (timerSlotIndex * 5.0f) + 2.0f;
-
-                // Yüksekliği 9.5f yaptık (8.0f ile 12.5f'nin tam arası, üste yapışmaz, alta inmez)
-                graphics.poseStack().translate(timerX, 8.0f, 13.55f);
-
-                float digitWidth = 1.6f;
-                float digitHeight = 3.2f;
-                float digitThickness = 0.4f;
-                float digitSpacing = 0.8f;
-
-                String digits = Integer.toString(Math.min(999, remainingSeconds));
-                float totalWidth = 0;
-                int narrowDigits = 0;
-                for (int i = 0; i < digits.length(); i++) {
-                    if (i > 0) totalWidth += digitSpacing;
-                    if (digits.charAt(i) == '1') narrowDigits++;
-                    totalWidth += digits.charAt(i) == '1' ? digitThickness : digitWidth;
-                }
-                float scale = com.destan.trafficengine.client.model.TrafficLensGeometry.countdownScale(digits.length(), narrowDigits);
-                graphics.poseStack().scale(scale, scale, 1.0f);
-                graphics.poseStack().translate(-totalWidth / 2.0f, -digitHeight / 2.0f, 0);
-                VertexConsumer vc = graphics.multiBufferSource().getBuffer(RenderType.gui());
-                for (int i = 0; i < digits.length(); i++) {
-                    int digit = digits.charAt(i) - '0';
-                    float digitActualWidth = digit == 1 ? digitThickness : digitWidth;
-                    renderDigit(graphics.poseStack(), vc, digit, digitActualWidth, digitHeight, digitThickness, activeColorHex);
-                    if (i + 1 < digits.length()) graphics.poseStack().translate(digitActualWidth + digitSpacing, 0, 0);
-                }
-                graphics.poseStack().popPose();
-            }
+        if (showTimer && isAnyLightOn && timerSlotIndex != -1 && remainingSeconds > 0) {
+            PoseStack pose = graphics.poseStack();
+            pose.pushPose();
+            pose.translate(startX + timerSlotIndex * 5 + 2, 8, 13.55f);
+            TrafficLightBlockEntity light = graphics.blockEntity();
+            TrafficLightBlockEntityRenderer.drawCountdown(pose, graphics.multiBufferSource().getBuffer(RenderType.gui()),
+                remainingSeconds, activeColorHex);
+            pose.popPose();
         }
     }
 }

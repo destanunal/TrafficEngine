@@ -32,7 +32,7 @@ public final class SlopedPedestrianRailingBlock extends HorizontalDirectionalBlo
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder){builder.add(FACING,RISE,SINK,GRAY,BACK,WATERLOGGED,DESCENDING);}
     private static int supportHeight(BlockGetter world,BlockPos pos){
         BlockState below=world.getBlockState(pos.below());
-        if(RailingGeometry.isLayeredSupport(below))return -RailingGeometry.sinkFor(below);
+        if(below.getBlock() instanceof StreetIslandBlock || RailingGeometry.isLayeredSupport(below))return -RailingGeometry.sinkFor(below);
         return below.isCollisionShapeFullBlock(world,pos.below())?0:Integer.MIN_VALUE;
     }
     private static int grade(BlockGetter world,BlockPos pos,Direction facing,int sink){

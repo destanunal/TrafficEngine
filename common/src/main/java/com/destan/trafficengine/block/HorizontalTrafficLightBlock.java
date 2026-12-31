@@ -42,6 +42,7 @@ public class HorizontalTrafficLightBlock extends TrafficLightBlock {
     }
     /** Only placement and vertical neighbour edits inspect support; rendering/shape lookups never do. */
     public static boolean isVerticalSupport(BlockState support,Direction side){
+        if (SignalLedBlock.isUpright(support)) return true;
         if(support.getBlock() instanceof CurvedTrafficPoleBlock pole)return pole.canConnect(support,side);
         return support.getBlock() instanceof TrafficSignPostBlock
             &&support.getValue(TrafficSignPostBlock.AXIS)==Direction.Axis.Y;

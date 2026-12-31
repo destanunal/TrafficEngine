@@ -50,10 +50,15 @@ public class ModCreativeModeTab {
         output.accept(ModBlocks.TRAFFIC_LIGHT.get());
         output.accept(ModBlocks.DOUBLE_TRAFFIC_LIGHT.get());
         output.accept(ModBlocks.HORIZONTAL_TRAFFIC_LIGHT.get());
+        output.accept(ModBlocks.CROSSING_LIGHT.get());
         output.accept(ModBlocks.TRAFFIC_LIGHT_REQUEST_BUTTON.get());
         output.accept(ModBlocks.TRAFFIC_POLE_BASE.get());
         output.accept(ModBlocks.TRAFFIC_SIGN_POST.get());
+        output.accept(ModBlocks.ILLUMINATED_POLE.get());
         output.accept(ModBlocks.CURVED_TRAFFIC_POLE.get());
+        output.accept(ModBlocks.DOUBLE_CURVED_TRAFFIC_POLE.get());
+        output.accept(ModBlocks.LED_CURVED_TRAFFIC_POLE.get());
+        output.accept(ModBlocks.LED_DOUBLE_CURVED_TRAFFIC_POLE.get());
         output.accept(ModBlocks.TRAFFIC_SIGN.get());
         output.accept(ModBlocks.DOUBLE_TRAFFIC_SIGN.get());
         output.accept(ModBlocks.CHEVRON_PANEL.get());
@@ -64,6 +69,7 @@ public class ModCreativeModeTab {
         output.accept(ModBlocks.TRAFFIC_LIGHT_CONTROLLER.get());
         output.accept(ModBlocks.ASPHALT_CURB.get());
         output.accept(ModBlocks.CONCRETE_CURB.get());
+        output.accept(ModBlocks.TRAFFIC_ISLAND.get());
         output.accept(ModBlocks.SIDEWALK.get());
         output.accept(ModBlocks.CONCRETE_SLOPE.get());
         output.accept(ModBlocks.ASPHALT_CURB_SLOPE.get());
